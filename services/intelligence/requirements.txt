@@ -3,3 +3,5 @@ uvicorn==0.34.3
 httpx==0.28.1
 pytest==8.3.5
 ruff==0.11.13
+ortools==9.15.6755
+networkx==3.7
