@@ -226,3 +226,10 @@ export const RouteSchema = z.object({
 });
 
 export type Network = z.infer<typeof NetworkSchema>;
+export const PlanningInputSchema = CoordinatesSchema.extend({
+  name: z.string().trim().min(3).max(100),
+  count: z.number().int().min(1).max(20),
+  radius: z.number().min(0.1).max(30),
+  seed: z.number().int().min(1).max(2147483647),
+  closedResources: z.array(z.string()).max(20),
+});
