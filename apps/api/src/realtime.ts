@@ -1,3 +1,4 @@
+import { attachConsultationSignaling } from './consultations.js';
 import type { Server as HttpServer } from 'node:http';
 import { Server } from 'socket.io';
 import { fromNodeHeaders } from 'better-auth/node';
@@ -48,6 +49,9 @@ export function attachRealtime(
       next(new Error('Unable to verify your session.'));
     }
   });
+  io.on('connection', (socket) =>
+    attachConsultationSignaling(io, socket, db, auth),
+  );
   return {
     io,
     publish: async (id: string) => {
