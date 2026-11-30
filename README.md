@@ -56,6 +56,16 @@ Assigned crew and receiving hospital can open a WebRTC consultation. Signaling c
 
 Hospital confirmation precedes transport. Admission releases the ambulance and moves a reserved bed to occupied. Hospital staff can save clinical handovers, assign their own doctors and discharge an admitted patient. Discharge releases the occupied bed exactly once. Capacity edits reject stale versions and totals below reserved + occupied. The directory is staff-entered, not an external medical registry. Dispatch urgency and capabilities are operational inputs, not automated diagnosis.
 
+## Immediate SOS and the app
+
+Open **[SOS](http://localhost:5173/sos)** directly or use **SOS · Get help now** on the home page. No registration form is required: select the actual location, optionally speak/type, and send. Voice and AI are optional. A private citizen guest session is created when needed; staff sign-in remains protected. The receipt appears only after the server confirms the request and distinguishes receipt from ambulance assignment. Tracking updates live and reconciles every 15 seconds.
+
+Reopen the same browser to track the request. Guest access uses the existing session policy (up to 24 hours); signing out or clearing cookies removes that access. After sending, use **Save request history with a citizen account** to register or sign into a citizen account in the same browser. Guest incidents transfer to that citizen account and the old guest sessions are revoked. Staff sign-ins do not inherit guest citizen history.
+
+The product now includes an installable web app manifest, app icons, SOS launch screen and home-screen shortcut, plus browser installation guidance. Use **Add RESQ Grid to your home screen** on the SOS screen. Installation support depends on the browser; no app-store package or native background GPS service is included. The existing offline shell can reopen the SOS interface, but new guest sessions and actual delivery require connectivity. No automatic offline delivery is promised by this SOS screen.
+
+A phone cannot reach this Mac through `localhost`. Phone use requires a reachable HTTPS deployment and matching trusted-origin configuration. That deployment and physical phone installation are not configured or verified here. See [the immediate SOS report](docs/IMMEDIATE_SOS_APP_REPORT.md) for verified results and device checks.
+
 ## Voice-assisted SOS
 
 Citizen → Request help → **Talk through your SOS**: record a short update with browser speech recognition, or type into Spoken details. Review the transcript, select **Prepare with AI**, then **Use this draft in my SOS**. Confirm the actual map location and send explicitly. No SOS is created by the assistant.

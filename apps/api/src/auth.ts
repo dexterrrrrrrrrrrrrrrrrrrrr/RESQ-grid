@@ -1,6 +1,7 @@
 import { betterAuth } from 'better-auth';
 import { prismaAdapter } from 'better-auth/adapters/prisma';
 import { APIError } from 'better-auth/api';
+import { anonymous } from 'better-auth/plugins';
 import { NameSchema, RoleSchema } from '@resq/shared';
 import type { createDatabase } from './database.js';
 
@@ -17,6 +18,37 @@ export function createAuth(
   }
   return betterAuth({
     appName: 'RESQ Grid',
+    plugins: [
+      anonymous({
+        generateName: () => 'Citizen requesting help',
+        disableDeleteAnonymousUser: true,
+        onLinkAccount: async ({ anonymousUser, newUser }) => {
+          // Only citizen credentials inherit a device's citizen history.
+          // Staff sign-ins never receive incidents through this hook.
+          if (newUser.user.role !== 'CITIZEN' || newUser.user.isAnonymous)
+            return;
+          await db.$transaction(async (tx) => {
+            const source = await tx.patient.findUnique({
+              where: { userId: anonymousUser.user.id },
+            });
+            if (!source) return;
+            const target = await tx.patient.upsert({
+              where: { userId: newUser.user.id },
+              create: { userId: newUser.user.id },
+              update: {},
+            });
+            await tx.emergencyIncident.updateMany({
+              where: { patientId: source.id },
+              data: { patientId: target.id },
+            });
+            // Revoke the previous guest session after transferring ownership.
+            await tx.session.deleteMany({
+              where: { userId: anonymousUser.user.id },
+            });
+          });
+        },
+      }),
+    ],
     secret,
     baseURL: origin,
     basePath: '/api/auth',
@@ -50,6 +82,7 @@ export function createAuth(
       customRules: {
         '/sign-in/email': { window: 60, max: 10 },
         '/sign-up/email': { window: 60, max: 5 },
+        '/sign-in/anonymous': { window: 60, max: 5 },
       },
     },
     advanced: {
