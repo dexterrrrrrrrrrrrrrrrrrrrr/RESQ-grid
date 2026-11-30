@@ -1,6 +1,6 @@
-# RESQ Grid 2.0 — Phase 0 practice foundation
+# RESQ Grid 2.0
 
-Separate practice prototype on `codex/practice-phase-0`. HackBites prebuilt-code eligibility has not been independently confirmed. Do not treat this as approved submission code. Phase 1 and Phase 2 require separate checkpoints.
+RESQ Grid connects citizen, ambulance, hospital and command-center workspaces. Account access is verified before emergency coordination is added. Development checkpoints are recorded in `docs/`; they are not displayed in the product interface.
 
 ## Start on macOS
 
@@ -22,7 +22,7 @@ Open [localhost:5173](http://localhost:5173). Setup creates an ignored `.env` wi
 | FastAPI      | http://127.0.0.1:8000/health | Intelligence scaffold liveness              |
 | PostgreSQL   | 127.0.0.1:5432               | Project-local persistent database           |
 
-All listeners bind to loopback. The intelligence service implements health only. No authentication, portals, medical processing, dispatch, maps, or Judge Evidence Console exist in Phase 0.
+All listeners bind to loopback. The intelligence service implements health only. Accounts and four role-specific portals are available. Advanced medical processing, maps and a Judge Evidence Console are not included.
 
 ## Verify
 
@@ -69,3 +69,7 @@ When managing PostgreSQL yourself, `npm run dev` leaves its lifecycle to you. Th
 Dependencies are locked in `package-lock.json`. Prisma 7.10.1 is pinned with the PostgreSQL driver adapter and root Prisma configuration. The `effect` override pins a security patch for Prisma’s configuration dependency. Shared TypeScript is consumed as source through Vite/tsx; build emits API artifacts for verification, and this repository currently provides development startup only. Vite's API proxy is a development convenience. Production hosting is outside Phase 0.
 
 Python direct and transitive dependencies are pinned in `requirements.lock.txt` for the verified Python 3.12 environment. No secrets, personal data or synthetic portal accounts are checked in.
+
+## Local role accounts
+
+After startup, run `npm run demo:accounts`. The four generated synthetic credentials are saved privately to `.local/DEMO_ACCOUNTS.md`. Public signup always creates a citizen. Professional roles are never self-selected in the website. Run `npm run test:auth` against the local database to verify authentication and role boundaries.
