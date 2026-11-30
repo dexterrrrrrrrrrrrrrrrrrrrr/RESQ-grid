@@ -1,3 +1,11 @@
+import { CrewHandover } from './HospitalWorkspace';
+import { RequirementEditor } from '../components/RequirementEditor';
+import { submitDurable } from '../lib/offline';
+import { ConsultationPanel } from '../components/ConsultationPanel';
+import { LocationPicker } from '../components/LocationPicker';
+import { MapPanel } from '../components/MapPanel';
+import { LiveOperations, IncidentRoute } from '../components/LiveOperations';
+import type { LocationPoint } from '../lib/location';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   Ambulance,
@@ -8,11 +16,9 @@ import {
   RefreshCw,
   Plus,
   X,
-  Navigation,
   CircleAlert,
   CircleCheck,
   ClipboardList,
-  ChevronDown,
 } from 'lucide-react';
 import {
   CreateIncidentSchema,
@@ -55,6 +61,14 @@ export function CareWorkspace({ section = 'overview' }: { section?: string }) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [actionError, setActionError] = useState('');
+  useEffect(() => {
+    const delivered = () => {
+      setNotice('A saved update was delivered to the response network.');
+      void refresh();
+    };
+    window.addEventListener('resq-delivered', delivered);
+    return () => window.removeEventListener('resq-delivered', delivered);
+  }, [refresh]);
   if (!user) return null;
   const config = portals[user.role];
   const active = incidents.filter((i) => !terminal(i.status));
@@ -78,12 +92,27 @@ export function CareWorkspace({ section = 'overview' }: { section?: string }) {
     setNotice('');
     setActionError('');
     try {
-      const updated = IncidentSchema.parse(
-        await api(`/incidents/${incident.id}/${path}`, {
-          method: 'POST',
-          body: JSON.stringify(status ? { status } : {}),
-        }),
-      );
+      const response =
+        path === 'status'
+          ? await submitDurable(user!, `/incidents/${incident.id}/status`, {
+              status,
+              expectedStatus: incident.status,
+              mutationKey: crypto.randomUUID(),
+            })
+          : {
+              queued: false,
+              data: await api(`/incidents/${incident.id}/${path}`, {
+                method: 'POST',
+                body: '{}',
+              }),
+            };
+      if (response.queued) {
+        setNotice(
+          'Update saved on this device. It has not reached the response team yet.',
+        );
+        return;
+      }
+      const updated = IncidentSchema.parse(response.data);
       setSelected(updated.id);
       await refresh();
       setNotice(
@@ -134,13 +163,7 @@ export function CareWorkspace({ section = 'overview' }: { section?: string }) {
           )}
         </div>
       </div>
-      <div className="sample-network">
-        <CircleAlert size={17} />
-        <span>
-          This installation uses a sample response network. It does not contact
-          emergency services.
-        </span>
-      </div>
+      <LiveOperations role={user.role} network={network} refresh={refresh} />
       <div className="care-metrics">
         <Metric
           label={
@@ -313,12 +336,33 @@ export function CareWorkspace({ section = 'overview' }: { section?: string }) {
                     </span>
                   </div>
                 </div>
+                <IncidentRoute incident={detail} />
+                {user.role === 'COMMAND' && detail.status === 'REQUESTED' && (
+                  <RequirementEditor
+                    key={detail.id}
+                    incident={detail}
+                    refresh={refresh}
+                  />
+                )}
+                {user.role === 'AMBULANCE' &&
+                  detail.ambulance &&
+                  !terminal(detail.status) && (
+                    <CrewHandover key={detail.id} incident={detail} />
+                  )}
+                {detail.decision && (
+                  <p className="dispatch-explanation">{detail.decision}</p>
+                )}
                 <ResponseActions
                   incident={detail}
                   role={user.role}
                   busy={busy}
                   onAction={(path, status) => void action(detail, path, status)}
                 />
+                {['AMBULANCE', 'HOSPITAL'].includes(user.role) &&
+                  !terminal(detail.status) &&
+                  detail.ambulance && (
+                    <ConsultationPanel key={detail.id} incidentId={detail.id} />
+                  )}
                 <div className="response-timeline">
                   <h3>Response timeline</h3>
                   <ol>
@@ -354,6 +398,12 @@ export function CareWorkspace({ section = 'overview' }: { section?: string }) {
       )}
       {create && (
         <RequestDialog
+          onQueued={() => {
+            setCreate(false);
+            setNotice(
+              'SOS saved on this device, awaiting delivery. No response team has received it yet.',
+            );
+          }}
           onClose={() => setCreate(false)}
           onCreated={async (incident) => {
             setCreate(false);
@@ -414,8 +464,8 @@ function ResponseActions({
             {busy ? 'Assigning…' : 'Assign nearest team'}
           </Button>
           <p>
-            Matches an available crew and hospital within 50 km using
-            straight-line distance.
+            Matches a crew with fresh GPS and a compatible hospital within 50 km
+            using straight-line distance.
           </p>
         </>
       )}
@@ -481,9 +531,28 @@ function NetworkView({
   return (
     <section className={`network-view ${compact ? 'compact' : ''}`}>
       <div className="network-view-heading">
-        <h2>Response network</h2>
-        <span className="soon-badge">Synthetic sample resources</span>
+        <h2>Connected response network</h2>
       </div>
+      <MapPanel
+        points={[
+          ...network.hospitals.map((h) => ({
+            id: h.id,
+            title: h.name,
+            latitude: h.latitude,
+            longitude: h.longitude,
+            tone: 'hospital' as const,
+          })),
+          ...network.ambulances
+            .filter((a) => a.locationAt)
+            .map((a) => ({
+              id: a.id,
+              title: a.label,
+              latitude: a.latitude,
+              longitude: a.longitude,
+              tone: 'crew' as const,
+            })),
+        ]}
+      />
       <div className="network-resource-grid">
         {network.ambulances.map((a) => (
           <article key={a.id} className="workspace-card network-resource">
@@ -494,7 +563,11 @@ function NetworkView({
               <h3>{a.label}</h3>
               <p>
                 {a.status === 'AVAILABLE'
-                  ? 'Crew available for dispatch'
+                  ? a.sharing &&
+                    a.locationAt &&
+                    Date.now() - new Date(a.locationAt).getTime() < 120000
+                    ? 'Crew sharing current GPS'
+                    : 'GPS unavailable or stale · not eligible for dispatch'
                   : a.status === 'ASSIGNED'
                     ? 'Assigned to an active response'
                     : 'Offline · unavailable for dispatch'}
@@ -545,77 +618,34 @@ function NetworkView({
     </section>
   );
 }
-const locations = [
-  {
-    name: 'Central Bengaluru · demo location',
-    latitude: 12.9716,
-    longitude: 77.5946,
-  },
-  {
-    name: 'Indiranagar · demo location',
-    latitude: 12.9784,
-    longitude: 77.6408,
-  },
-  {
-    name: 'Koramangala · demo location',
-    latitude: 12.9352,
-    longitude: 77.6245,
-  },
-];
 function RequestDialog({
   onClose,
   onCreated,
+  onQueued,
 }: {
+  onQueued: () => void;
   onClose: () => void;
   onCreated: (incident: Incident) => Promise<void>;
 }) {
+  const { user } = useSession();
   const dialog = useRef<HTMLDialogElement>(null);
   const requestKey = useRef(crypto.randomUUID());
-  const [location, setLocation] = useState(locations[0]);
+  const [location, setLocation] = useState<LocationPoint | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [locating, setLocating] = useState(false);
   useEffect(() => {
     dialog.current?.showModal();
   }, []);
-  function locate() {
-    setLocating(true);
-    setError('');
-    if (!navigator.geolocation) {
-      setError(
-        'Location is unavailable. Choose a location or enter coordinates.',
-      );
-      setLocating(false);
-      return;
-    }
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        setLocation({
-          name: 'Current browser location',
-          latitude: position.coords.latitude,
-          longitude: position.coords.longitude,
-        });
-        setLocating(false);
-      },
-      () => {
-        setError(
-          'We could not get your location. Choose a demo location or enter coordinates.',
-        );
-        setLocating(false);
-      },
-      { timeout: 10000, enableHighAccuracy: true },
-    );
-  }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError('');
-    const form = new FormData(event.currentTarget);
+    const data = new FormData(event.currentTarget);
     const parsed = CreateIncidentSchema.safeParse({
       requestKey: requestKey.current,
-      description: form.get('description'),
-      location: form.get('location'),
-      latitude: Number(form.get('latitude')),
-      longitude: Number(form.get('longitude')),
+      description: data.get('description'),
+      location: location?.name,
+      latitude: location?.latitude,
+      longitude: location?.longitude,
     });
     if (!parsed.success) {
       setError(parsed.error.issues[0].message);
@@ -623,28 +653,29 @@ function RequestDialog({
     }
     setBusy(true);
     try {
-      const incident = IncidentSchema.parse(
-        await api('/incidents', {
-          method: 'POST',
-          body: JSON.stringify(parsed.data),
-        }),
-      );
+      const result = await submitDurable(user!, '/incidents', parsed.data);
+      if (result.queued) {
+        onQueued();
+        return;
+      }
+      const incident = IncidentSchema.parse(result.data);
       await onCreated(incident);
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'Your request could not be sent. Please try again.',
-      );
+    } catch (e) {
+      setError((e as Error).message);
       setBusy(false);
     }
   }
   return (
-    <dialog ref={dialog} className="request-dialog" onCancel={onClose}>
+    <dialog
+      ref={dialog}
+      className="request-dialog"
+      onCancel={onClose}
+      aria-labelledby="help-title"
+    >
       <div className="dialog-header">
         <div>
           <span className="eyebrow">EMERGENCY ASSISTANCE</span>
-          <h2>Request help</h2>
+          <h2 id="help-title">Request help</h2>
         </div>
         <button type="button" onClick={onClose} aria-label="Close request form">
           <X />
@@ -652,15 +683,9 @@ function RequestDialog({
       </div>
       <form onSubmit={submit}>
         <p className="dialog-intro">
-          Tell the response team what happened and where to find you.
+          Tell your connected response team what happened and where to find you.
+          This app does not replace your local emergency telephone service.
         </p>
-        <div className="sample-network">
-          <CircleAlert size={17} />
-          <span>
-            This request reaches the sample network only. It does not contact
-            emergency services.
-          </span>
-        </div>
         <label>
           What happened?
           <textarea
@@ -672,77 +697,7 @@ function RequestDialog({
             placeholder="Describe the situation and the help you need."
           />
         </label>
-        <label>
-          Choose a location
-          <span className="select-wrap">
-            <select
-              value={
-                locations.find((l) => l.name === location.name)?.name ??
-                'custom'
-              }
-              onChange={(event) => {
-                const value = locations.find(
-                  (l) => l.name === event.target.value,
-                );
-                if (value) setLocation(value);
-                else setLocation({ name: '', latitude: 0, longitude: 0 });
-              }}
-            >
-              <option value="custom">Current or custom location</option>
-              {locations.map((l) => (
-                <option key={l.name}>{l.name}</option>
-              ))}
-            </select>
-            <ChevronDown size={17} />
-          </span>
-        </label>
-        <button
-          className="location-button"
-          type="button"
-          onClick={locate}
-          disabled={locating}
-        >
-          <Navigation size={16} />
-          {locating ? 'Getting location…' : 'Use my current location'}
-        </button>
-        <label>
-          Address or landmark
-          <input
-            key={location.name}
-            name="location"
-            defaultValue={location.name}
-            maxLength={160}
-            required
-          />
-        </label>
-        <div className="coordinate-fields">
-          <label>
-            Latitude
-            <input
-              key={`lat-${location.latitude}`}
-              name="latitude"
-              type="number"
-              step="any"
-              min={-90}
-              max={90}
-              defaultValue={location.latitude}
-              required
-            />
-          </label>
-          <label>
-            Longitude
-            <input
-              key={`lng-${location.longitude}`}
-              name="longitude"
-              type="number"
-              step="any"
-              min={-180}
-              max={180}
-              defaultValue={location.longitude}
-              required
-            />
-          </label>
-        </div>
+        <LocationPicker value={location} onChange={setLocation} />
         {error && (
           <div className="form-error" role="alert">
             {error}
@@ -752,7 +707,7 @@ function RequestDialog({
           <Button type="button" variant="outline" onClick={onClose}>
             Go back
           </Button>
-          <Button type="submit" disabled={busy || locating}>
+          <Button type="submit" disabled={busy || !location}>
             {busy ? 'Sending request…' : 'Send help request'}
           </Button>
         </div>

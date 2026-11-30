@@ -1,21 +1,20 @@
-# Checkpoints
+# Authorized checkpoints
 
-## Eligibility
+## Eligibility and blueprint
 
-User said development can proceed and explicitly directed that this is the final product. Follow that designation and keep development labels out of the website. Official event-rule text has not been independently reviewed.
+The user stated prebuilt development can proceed, designated this as the final product, and subsequently explicitly authorized implementation through checkpoint 7, reserving later work for the hackathon. Official event-rule text has not been independently reviewed. Product pages contain no phase or prototype labels.
 
-## Blueprint availability
+The linked prior conversation was read and its roadmap recovered. Its updated 18-page PDF was referenced through an unavailable sandbox attachment; the PDF bytes could not be reconciled in this workspace. Scope follows the recovered roadmap and explicit user requests.
 
-The linked prior conversation was read. It describes an updated 18-page PDF at a sandbox path, but the PDF bytes were not available to this workspace. This foundation follows the recovered Phase 0 requirements. Domain implementation is limited to the emergency workflow recovered from the conversation. The actual PDF still needs reconciliation before expanding scope.
+## Completed implementation
 
-## Phase 0
+0. Foundation: React/Vite/TS, Express/TS, PostgreSQL/Prisma, FastAPI, shared validation, localhost scripts, health/readiness and tests.
+1. Accounts: four protected role workspaces, citizen signup, secure sessions and authorization.
+2. Emergency journey: persisted SOS, atomic crew/bed allocation, confirmed transport, status transitions, scoped updates and history.
+3. Maps/intelligence: real OSM/Nominatim/OSRM, actual browser GPS path, authenticated fresh crew telemetry, reviewed OR-Tools/NetworkX dispatch. A genuine Chrome device fix was verified at ±35 m accuracy; continuous movement remains unverified.
+4. Planning: persistent hypothetical disaster evaluations using actual network snapshots, isolated from live operations.
+5. Consultation: authorized WebRTC signaling and client media controls/adaptation. Physical two-device media and restrictive-network relay remain open.
+6. Offline: explicit local-data consent, cached shell/information, durable SOS/status queue, idempotent replay and conflict review. Full Chrome outage/reload and one queued SOS delivery were verified after correcting a Vary-header cache miss.
+7. Hospital: actual capacity input, doctor directory/assignment, clinical handover, admission, exactly-once bed release on discharge; hashed email-bound staff invitations.
 
-React/Vite/TypeScript, Express/TypeScript, PostgreSQL/Prisma, FastAPI, shared validation, lint/format/tests, localhost scripts and real dependency health. See PHASE_0_REPORT.md for actual results.
-
-## Phase 1 — account checkpoint verified
-
-User authorized building the product after the foundation checkpoint. Implemented: authentication, secure sessions, server-side authorization, and exactly four portals (Citizen/Patient, Ambulance/Paramedic, Hospital, Command Center). Privileged users cannot self-select a role; local synthetic accounts are provisioned with a private seed script.
-
-## Phase 2 — core emergency checkpoint verified
-
-After the account checkpoint, user reiterated building the final product. Implemented domain schema, synthetic seed data, SOS persistence, nearest eligible resource matching, transactional assignment, hospital confirmation, validated status transitions and scoped realtime updates. Preserved working foundation and account behavior. See PHASE_2_REPORT.md. No advanced intelligence, WebRTC or report processing yet. Further feature work requires another checkpoint; do not expand scope automatically.
+Each checkpoint has a report. Implementation and automated checks do not imply hardware/network checks passed. No fake GPS or media override was used. No paid service is required or provisioned. Later roadmap items must wait for the user's hackathon continuation.

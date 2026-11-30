@@ -1,4 +1,5 @@
 import express from 'express';
+import { createLiveRouter } from './live.js';
 import { fromNodeHeaders } from 'better-auth/node';
 import { z } from 'zod';
 import {
@@ -50,17 +51,28 @@ export function serializeIncident(row: Detail) {
     status: row.status,
     createdAt: row.createdAt.toISOString(),
     citizenName: row.patient.user.name,
+    priority: row.priority,
+    requirement: row.requirement,
+    decision: row.decision,
     ambulance: row.assignment
       ? {
           id: row.assignment.ambulance.id,
           label: row.assignment.ambulance.label,
           crewName: row.assignment.ambulance.crew?.name ?? null,
+          latitude: row.assignment.ambulance.latitude,
+          longitude: row.assignment.ambulance.longitude,
+          locationAt:
+            row.assignment.ambulance.locationAt?.toISOString() ?? null,
+          accuracy: row.assignment.ambulance.accuracy,
+          sharing: row.assignment.ambulance.sharing,
         }
       : null,
     hospital: row.reservation
       ? {
           id: row.reservation.resource.hospital.id,
           name: row.reservation.resource.hospital.name,
+          latitude: row.reservation.resource.hospital.latitude,
+          longitude: row.reservation.resource.hospital.longitude,
           confirmation: row.reservation.status,
         }
       : null,
@@ -114,7 +126,7 @@ export async function serial<T>(
   }
   throw new WorkflowError(409, 'Please refresh and try again.');
 }
-async function record(
+export async function record(
   tx: Prisma.TransactionClient,
   incidentId: string,
   actorId: string,
@@ -130,30 +142,45 @@ export function createEmergencyRouter(
   db: Database,
   auth: Auth,
   publish: (id: string) => Promise<void>,
+  includeSynthetic = false,
 ) {
   const router = express.Router();
-  router.use(['/incidents', '/network'], async (req, res, next) => {
-    try {
-      if (req.method !== 'GET') {
-        const origin = req.get('Origin');
-        if (!origin || !auth.options.trustedOrigins?.includes(origin)) {
-          res.status(403).json({ message: 'Request origin is not trusted.' });
+  router.use(
+    [
+      '/incidents',
+      '/network',
+      '/maps',
+      '/dispatch',
+      '/planning',
+      '/coverage',
+      '/team',
+      '/hospital',
+      '/telemetry',
+      '/rtc',
+    ],
+    async (req, res, next) => {
+      try {
+        if (req.method !== 'GET') {
+          const origin = req.get('Origin');
+          if (!origin || !auth.options.trustedOrigins?.includes(origin)) {
+            res.status(403).json({ message: 'Request origin is not trusted.' });
+            return;
+          }
+        }
+        const session = await auth.api.getSession({
+          headers: fromNodeHeaders(req.headers),
+        });
+        if (!session) {
+          res.status(401).json({ message: 'Please sign in again.' });
           return;
         }
+        res.locals.user = PublicUserSchema.parse(session.user);
+        next();
+      } catch (error) {
+        next(error);
       }
-      const session = await auth.api.getSession({
-        headers: fromNodeHeaders(req.headers),
-      });
-      if (!session) {
-        res.status(401).json({ message: 'Please sign in again.' });
-        return;
-      }
-      res.locals.user = PublicUserSchema.parse(session.user);
-      next();
-    } catch (error) {
-      next(error);
-    }
-  });
+    },
+  );
   router.get('/incidents', async (_req, res) => {
     const user: PublicUser = res.locals.user;
     const where: Prisma.EmergencyIncidentWhereInput =
@@ -169,7 +196,14 @@ export function createEmergencyRouter(
                 },
               };
     const rows = await db.emergencyIncident.findMany({
-      where,
+      where: {
+        AND: [
+          where,
+          ...(includeSynthetic
+            ? []
+            : [{ patient: { user: { synthetic: false } } }]),
+        ],
+      },
       include: incidentInclude,
       orderBy: { createdAt: 'desc' },
       take: 100,
@@ -186,12 +220,18 @@ export function createEmergencyRouter(
       user.role === 'AMBULANCE'
         ? []
         : await db.hospital.findMany({
-            where: user.role === 'HOSPITAL' ? { staffUserId: user.id } : {},
+            where: {
+              ...(user.role === 'HOSPITAL' ? { staffUserId: user.id } : {}),
+              ...(includeSynthetic ? {} : { synthetic: false }),
+            },
             select: {
               id: true,
               name: true,
               address: true,
               synthetic: true,
+              latitude: true,
+              longitude: true,
+              specialties: true,
               resources: {
                 select: {
                   id: true,
@@ -200,6 +240,7 @@ export function createEmergencyRouter(
                   available: true,
                   reserved: true,
                   occupied: true,
+                  updatedAt: true,
                 },
               },
             },
@@ -209,8 +250,21 @@ export function createEmergencyRouter(
       user.role === 'HOSPITAL'
         ? []
         : await db.ambulance.findMany({
-            where: user.role === 'AMBULANCE' ? { crewId: user.id } : {},
-            select: { id: true, label: true, status: true, synthetic: true },
+            where: {
+              ...(user.role === 'AMBULANCE' ? { crewId: user.id } : {}),
+              ...(includeSynthetic ? {} : { synthetic: false }),
+            },
+            select: {
+              id: true,
+              label: true,
+              status: true,
+              synthetic: true,
+              latitude: true,
+              longitude: true,
+              locationAt: true,
+              accuracy: true,
+              sharing: true,
+            },
             orderBy: { label: 'asc' },
           });
     res.json({ hospitals, ambulances });
@@ -307,17 +361,27 @@ export function createEmergencyRouter(
           status: 'AVAILABLE',
           crewId: { not: null },
           crew: { role: 'AMBULANCE' },
+          ...(includeSynthetic
+            ? {}
+            : {
+                synthetic: false,
+                sharing: true,
+                locationAt: { gte: new Date(Date.now() - 120000) },
+              }),
         },
       });
       const resources = await tx.hospitalResource.findMany({
         where: {
           available: { gt: 0 },
           type: 'GENERAL_BED',
-          hospital: { staff: { role: 'HOSPITAL' } },
+          hospital: {
+            staff: { role: 'HOSPITAL' },
+            ...(includeSynthetic ? {} : { synthetic: false }),
+          },
         },
         include: { hospital: true },
       });
-      // Baseline only: nearest eligible straight-line distance, stable ID tie-breaks.
+      // Baseline distance matching; live operation requires fresh crew GPS.
       const ambulance = ambulances
         .filter((a) => distance(incident, a) <= 50)
         .sort(
@@ -326,7 +390,12 @@ export function createEmergencyRouter(
             a.id.localeCompare(b.id),
         )[0];
       const resource = resources
-        .filter((r) => distance(incident, r.hospital) <= 50)
+        .filter(
+          (r) =>
+            distance(incident, r.hospital) <= 50 &&
+            (incident.requirement === 'GENERAL' ||
+              r.hospital.specialties.includes(incident.requirement)),
+        )
         .sort(
           (a, b) =>
             distance(incident, a.hospital) - distance(incident, b.hospital) ||
@@ -420,7 +489,11 @@ export function createEmergencyRouter(
   router.post('/incidents/:id/status', async (req, res) => {
     const user: PublicUser = res.locals.user;
     const target = z
-      .object({ status: EmergencyStatusSchema })
+      .object({
+        status: EmergencyStatusSchema,
+        mutationKey: z.string().uuid().optional(),
+        expectedStatus: EmergencyStatusSchema.optional(),
+      })
       .safeParse(req.body);
     if (!target.success)
       throw new WorkflowError(400, 'Choose a valid response status.');
@@ -431,6 +504,35 @@ export function createEmergencyRouter(
       });
       if (!incident || !visibleTo(incident, user))
         throw new WorkflowError(404, 'Request not found.');
+      const fingerprint = JSON.stringify({
+        status: target.data.status,
+        expectedStatus: target.data.expectedStatus,
+      });
+      if (target.data.mutationKey) {
+        const receipt = await tx.mutationReceipt.findUnique({
+          where: { id: target.data.mutationKey },
+        });
+        if (receipt) {
+          if (
+            receipt.actorId !== user.id ||
+            receipt.incidentId !== incident.id ||
+            receipt.fingerprint !== fingerprint
+          )
+            throw new WorkflowError(
+              409,
+              'Operation reference is already in use.',
+            );
+          return incident;
+        }
+      }
+      if (
+        target.data.expectedStatus &&
+        target.data.expectedStatus !== incident.status
+      )
+        throw new WorkflowError(
+          409,
+          'The request changed while you were offline. Review its current status.',
+        );
       const status = target.data.status;
       const canCancel =
         user.role === 'CITIZEN' &&
@@ -484,6 +586,21 @@ export function createEmergencyRouter(
           data: { reserved: { decrement: 1 }, occupied: { increment: 1 } },
         });
       }
+      if (canAdmit)
+        await tx.careRecord.upsert({
+          where: { incidentId: incident.id },
+          create: { incidentId: incident.id, admittedAt: new Date() },
+          update: { admittedAt: new Date() },
+        });
+      if (target.data.mutationKey)
+        await tx.mutationReceipt.create({
+          data: {
+            id: target.data.mutationKey,
+            actorId: user.id,
+            incidentId: incident.id,
+            fingerprint,
+          },
+        });
       const notes: Record<string, string> = {
         ACCEPTED: 'Crew accepted the assignment',
         EN_ROUTE: 'Crew is on the way',
@@ -503,6 +620,7 @@ export function createEmergencyRouter(
     res.json(serializeIncident(row));
     void publish(row.id).catch(() => {});
   });
+  router.use(createLiveRouter(db, publish, includeSynthetic));
   router.use(
     (
       error: unknown,

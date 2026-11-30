@@ -25,6 +25,7 @@ model User {
   id            String                   @id
   name          String
   email         String                   @unique
+  synthetic     Boolean                  @default(false)
   emailVerified Boolean                  @default(false)
   image         String?
   role          Role                     @default(CITIZEN)
@@ -107,6 +108,7 @@ enum ReservationStatus {
   PENDING
   CONFIRMED
   ADMITTED
+  DISCHARGED
 }
 
 model Patient {
@@ -124,7 +126,9 @@ model Hospital {
   longitude   Float
   staffUserId String
   staff       User               @relation(fields: [staffUserId], references: [id], onDelete: Restrict)
-  synthetic   Boolean            @default(true)
+  synthetic   Boolean            @default(false)
+  specialties String[]           @default(["GENERAL"])
+  doctors     Doctor[]
   resources   HospitalResource[]
 
   @@index([staffUserId])
@@ -135,6 +139,7 @@ model HospitalResource {
   hospitalId   String
   hospital     Hospital              @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
   type         String                @default("GENERAL_BED")
+  updatedAt    DateTime              @updatedAt
   total        Int
   available    Int
   reserved     Int                   @default(0)
@@ -150,33 +155,43 @@ model Ambulance {
   status      AmbulanceStatus       @default(AVAILABLE)
   latitude    Float
   longitude   Float
+  locationAt  DateTime?
+  accuracy    Float?
+  sharing     Boolean               @default(false)
   crewId      String?               @unique
   crew        User?                 @relation(fields: [crewId], references: [id], onDelete: Restrict)
-  synthetic   Boolean               @default(true)
+  synthetic   Boolean               @default(false)
   assignments AmbulanceAssignment[]
 
   @@index([status])
 }
 
 model EmergencyIncident {
-  id          String                   @id @default(uuid())
-  requestKey  String                   @unique
-  patientId   String
-  patient     Patient                  @relation(fields: [patientId], references: [id], onDelete: Restrict)
-  description String
-  location    String
-  latitude    Float
-  longitude   Float
-  status      EmergencyStatus          @default(REQUESTED)
-  createdAt   DateTime                 @default(now())
-  updatedAt   DateTime                 @updatedAt
-  assignment  AmbulanceAssignment?
-  reservation HospitalReservation?
-  history     EmergencyStatusHistory[]
-  auditEvents AuditEvent[]
+  id            String                   @id @default(uuid())
+  requestKey    String                   @unique
+  patientId     String
+  patient       Patient                  @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  priority      Int                      @default(1)
+  requirement   String                   @default("GENERAL")
+  decision      String?
+  description   String
+  location      String
+  latitude      Float
+  longitude     Float
+  status        EmergencyStatus          @default(REQUESTED)
+  createdAt     DateTime                 @default(now())
+  updatedAt     DateTime                 @updatedAt
+  assignment    AmbulanceAssignment?
+  reservation   HospitalReservation?
+  history       EmergencyStatusHistory[]
+  auditEvents   AuditEvent[]
+  consultations Consultation[]
+  receipts      MutationReceipt[]
+  care          CareRecord?
 
   @@index([patientId, createdAt])
   @@index([status, createdAt])
+  handoverTokens HandoverToken[]
 }
 
 model AmbulanceAssignment {
@@ -226,4 +241,81 @@ model AuditEvent {
   createdAt  DateTime          @default(now())
 
   @@index([incidentId, createdAt])
+}
+
+model PlanningRun {
+  id        String   @id @default(uuid())
+  actorId   String
+  name      String
+  data      Json
+  createdAt DateTime @default(now())
+
+  @@index([actorId, createdAt])
+}
+
+model Consultation {
+  id         String            @id @default(uuid())
+  incidentId String
+  incident   EmergencyIncident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  createdBy  String
+  status     String            @default("WAITING")
+  createdAt  DateTime          @default(now())
+  endedAt    DateTime?
+
+  @@index([incidentId, createdAt])
+}
+
+model MutationReceipt {
+  id          String            @id
+  actorId     String
+  incidentId  String
+  incident    EmergencyIncident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  fingerprint String
+  createdAt   DateTime          @default(now())
+}
+
+model Doctor {
+  id String @id @default(uuid())
+  hospitalId String
+  hospital Hospital @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  name String
+  specialty String
+  active Boolean @default(true)
+  patients CareRecord[]
+}
+model CareRecord {
+  id String @id @default(uuid())
+  incidentId String @unique
+  incident EmergencyIncident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  doctorId String?
+  doctor Doctor? @relation(fields: [doctorId], references: [id], onDelete: SetNull)
+  handover String @default("")
+  admittedAt DateTime?
+  dischargedAt DateTime?
+  updatedAt DateTime @updatedAt
+}
+model AccessInvite {
+  id String @id @default(uuid())
+  tokenHash String @unique
+  email String
+  role Role
+  createdBy String
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+  usedAt DateTime?
+  @@index([createdBy, createdAt])
+}
+
+model HandoverToken {
+  id String @id @default(uuid())
+  incidentId String
+  incident EmergencyIncident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  tokenHash String @unique
+  createdBy String
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+  usedAt DateTime?
+  usedBy String?
+  revokedAt DateTime?
+  @@index([incidentId])
 }
