@@ -118,6 +118,13 @@ export const portals: Record<Role, PortalConfig> = {
         description: 'Device GPS, address search and OpenStreetMap.',
       },
       {
+        path: 'care',
+        label: 'Patient care',
+        icon: FileHeart,
+        title: 'Hospital care',
+        description: 'Doctor assignment, clinical handover and discharge.',
+      },
+      {
         path: 'arrivals',
         label: 'Incoming patients',
         icon: ClipboardList,
@@ -145,6 +152,13 @@ export const portals: Record<Role, PortalConfig> = {
     icon: Radio,
     accent: 'teal',
     modules: [
+      {
+        path: 'team',
+        label: 'Team access',
+        icon: UserRound,
+        title: 'Team access',
+        description: 'Invite hospital and ambulance teammates.',
+      },
       {
         path: 'planning',
         label: 'Disaster planning',

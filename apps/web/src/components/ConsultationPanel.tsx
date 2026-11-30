@@ -7,6 +7,7 @@ interface Signal {
   payload: RTCSessionDescriptionInit & RTCIceCandidateInit;
 }
 export function ConsultationPanel({ incidentId }: { incidentId: string }) {
+  const generation = useRef(0);
   const local = useRef<HTMLVideoElement>(null);
   const remote = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream | null>(null);
@@ -27,6 +28,7 @@ export function ConsultationPanel({ incidentId }: { incidentId: string }) {
   const [relay, setRelay] = useState(false);
   const [quality, setQuality] = useState('');
   function cleanup() {
+    generation.current++;
     if (timer.current) clearInterval(timer.current);
     timer.current = null;
     peer.current?.close();
@@ -41,6 +43,8 @@ export function ConsultationPanel({ incidentId }: { incidentId: string }) {
   }
   useEffect(() => () => cleanup(), [incidentId]);
   async function join() {
+    cleanup();
+    const attempt = generation.current;
     setBusy(true);
     setError('');
     try {
@@ -52,6 +56,7 @@ export function ConsultationPanel({ incidentId }: { incidentId: string }) {
         iceServers: RTCIceServer[];
         relayConfigured: boolean;
       }>('/rtc/config');
+      if (attempt !== generation.current) return;
       setRelay(config.relayConfigured);
       const media = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true },
@@ -63,6 +68,10 @@ export function ConsultationPanel({ incidentId }: { incidentId: string }) {
               frameRate: { ideal: 20, max: 24 },
             },
       });
+      if (attempt !== generation.current) {
+        media.getTracks().forEach((t) => t.stop());
+        return;
+      }
       stream.current = media;
       if (local.current) local.current.srcObject = media;
       setCamera(!audioOnly);
@@ -71,6 +80,7 @@ export function ConsultationPanel({ incidentId }: { incidentId: string }) {
         `/incidents/${incidentId}/call`,
         { method: 'POST', body: '{}' },
       );
+      if (attempt !== generation.current) return;
       call.current = response.id;
       const pc = new RTCPeerConnection({ iceServers: config.iceServers });
       peer.current = pc;
@@ -312,7 +322,7 @@ export function ConsultationPanel({ incidentId }: { incidentId: string }) {
       <p className="input-note">
         {relay
           ? 'A self-hosted TURN relay is configured.'
-          : 'Direct/WebRTC connectivity is available. Restrictive mobile or corporate networks may require a self-hosted TURN relay.'}{' '}
+          : 'Uses direct WebRTC connections. Restrictive mobile or corporate networks may require a self-hosted TURN relay.'}{' '}
         No recording is performed.
       </p>
       {error && (

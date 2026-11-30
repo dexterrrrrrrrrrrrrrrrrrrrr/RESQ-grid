@@ -3054,3 +3054,22 @@ textarea::placeholder {
     display: grid;
   }
 }
+.care-controls {
+  display: flex;
+  align-items: end;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-block: 1rem;
+}
+.care-patient {
+  padding-block: 1.5rem;
+  border-top: 1px solid var(--border, #dce4e8);
+}
+.care-patient form {
+  display: grid;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+.settings-card + .settings-card {
+  margin-top: 1.5rem;
+}

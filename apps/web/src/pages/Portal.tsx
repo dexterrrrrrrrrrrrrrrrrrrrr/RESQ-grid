@@ -1,3 +1,5 @@
+import { HospitalWorkspace } from './HospitalWorkspace';
+import { TeamWorkspace, ClaimInvite } from './TeamWorkspace';
 import { OfflineStatus } from '../components/OfflineStatus';
 import { offlineEnabled, offlineDb, cachedProfile } from '../lib/offline';
 import { PlanningWorkspace } from './PlanningWorkspace';
@@ -262,6 +264,9 @@ export function ModulePage() {
     location.pathname.endsWith(`/${m.path}`),
   );
   if (!module) return <NotFound />;
+  if (module.path === 'care' || module.path === 'resources')
+    return <HospitalWorkspace />;
+  if (module.path === 'team') return <TeamWorkspace />;
   if (module.path === 'planning') return <PlanningWorkspace />;
   if (module.path === 'map') return <MapWorkspace />;
   if (module.path !== 'records') return <CareWorkspace section={module.path} />;
@@ -389,6 +394,7 @@ export function AccountPage() {
           )}
         </section>
         <div className="settings-side">
+          {user.role === 'CITIZEN' && <ClaimInvite />}
           <section className="workspace-card settings-card">
             <span className="icon-tile">
               <ShieldCheck />
