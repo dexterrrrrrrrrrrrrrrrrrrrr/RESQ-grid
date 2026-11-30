@@ -538,6 +538,41 @@ describe.skipIf(process.env.RUN_DB_TESTS !== '1')(
       stranger.disconnect();
       await finish(id);
     }, 15000);
+    it('safely replays one offline mutation and rejects a conflicting reuse', async () => {
+      const id = await create();
+      const mutationKey = randomUUID();
+      const body = {
+        status: 'CANCELLED',
+        expectedStatus: 'REQUESTED',
+        mutationKey,
+      };
+      expect(
+        (await post('citizen', `/incidents/${id}/status`, body)).status,
+      ).toBe(200);
+      expect(
+        (await post('citizen', `/incidents/${id}/status`, body)).status,
+      ).toBe(200);
+      expect(
+        await db.emergencyStatusHistory.count({ where: { incidentId: id } }),
+      ).toBe(2);
+      expect(
+        (
+          await post('citizen', `/incidents/${id}/status`, {
+            ...body,
+            status: 'COMPLETED',
+          })
+        ).status,
+      ).toBe(409);
+      expect(
+        (
+          await post('citizen', `/incidents/${id}/status`, {
+            status: 'CANCELLED',
+            expectedStatus: 'REQUESTED',
+            mutationKey: randomUUID(),
+          })
+        ).status,
+      ).toBe(409);
+    });
     async function socketFor(who?: string) {
       const socket = connect(address, {
         transports: ['websocket'],
