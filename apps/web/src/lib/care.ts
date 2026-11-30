@@ -1,5 +1,5 @@
 import { saveSnapshot, readSnapshot } from './offline';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 import {
   IncidentListSchema,
@@ -11,6 +11,7 @@ import { useSession } from './session';
 import { api, HttpError, NetworkError } from './api';
 export function useCare() {
   const { user, setUser } = useSession();
+  const currentRequest = useRef<AbortController | null>(null);
   const role = user?.role;
   const userId = user?.id;
   const [incidents, setIncidents] = useState<Incident[]>([]);
@@ -22,13 +23,17 @@ export function useCare() {
   const [error, setError] = useState('');
   const [live, setLive] = useState(false);
   const refresh = useCallback(async () => {
+    currentRequest.current?.abort();
+    const controller = new AbortController();
+    currentRequest.current = controller;
     try {
       const [requests, resources] = await Promise.all([
-        api<unknown>('/incidents'),
+        api<unknown>('/incidents', { signal: controller.signal }),
         role === 'CITIZEN'
           ? Promise.resolve({ hospitals: [], ambulances: [] })
-          : api<unknown>('/network'),
+          : api<unknown>('/network', { signal: controller.signal }),
       ]);
+      if (controller.signal.aborted) return;
       setIncidents(IncidentListSchema.parse(requests));
       setNetwork(NetworkSchema.parse(resources));
       if (user)
@@ -37,12 +42,14 @@ export function useCare() {
           IncidentListSchema.parse(requests),
           NetworkSchema.parse(resources),
         );
-      setError('');
+      if (!controller.signal.aborted) setError('');
     } catch (err) {
+      if (controller.signal.aborted) return;
       const cached =
         err instanceof NetworkError && userId
           ? await readSnapshot(userId).catch(() => null)
           : null;
+      if (controller.signal.aborted) return;
       if (cached) {
         setIncidents(cached.incidents);
         setNetwork(cached.network);
@@ -57,7 +64,7 @@ export function useCare() {
           'We could not load the latest response information. Please try again.',
         );
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
   }, [role, setUser, userId, user]);
   useEffect(() => {
@@ -70,12 +77,14 @@ export function useCare() {
     });
     socket.on('disconnect', () => setLive(false));
     socket.on('connect_error', () => setLive(false));
+    socket.on('network:changed', () => void refresh());
     socket.on('incident:changed', () => {
       void refresh();
     });
     const timer = setInterval(() => void refresh(), 15000);
     return () => {
       clearInterval(timer);
+      currentRequest.current?.abort();
       socket.disconnect();
     };
   }, [userId, refresh]);
