@@ -705,6 +705,143 @@ describe.skipIf(process.env.RUN_DB_TESTS !== '1')(
           .confirmation,
       ).toBe('DISCHARGED');
     });
+    it('requires command access for coverage and blocks suggestions while requests await dispatch', async () => {
+      expect(
+        (await request(app).post('/coverage').set('Origin', origin).send({}))
+          .status,
+      ).toBe(401);
+      expect((await post('citizen', '/coverage')).status).toBe(403);
+      expect(
+        (await post('command', '/coverage', { responseMinutes: 100 })).status,
+      ).toBe(400);
+      const id = await create();
+      const response = await post('command', '/coverage', {
+        responseMinutes: 10,
+      });
+      expect(response.status).toBe(200);
+      expect(response.body.moves).toEqual([]);
+      expect(response.body.warnings.join(' ')).toContain('await dispatch');
+      await advance(id, 'CANCELLED', 'citizen');
+    });
+    it('binds expiring single-use handover codes to the assigned receiving hospital', async () => {
+      const id = await create();
+      expect((await post('command', `/incidents/${id}/assign`)).status).toBe(
+        200,
+      );
+      expect(
+        (await post('citizen', `/incidents/${id}/handover-token`)).status,
+      ).toBe(403);
+      expect(
+        (await post('crew', `/incidents/${id}/handover-token`)).status,
+      ).toBe(409);
+      for (const state of ['ACCEPTED', 'EN_ROUTE', 'AT_SCENE'])
+        await advance(id, state);
+      await post('hospital', `/incidents/${id}/confirm`);
+      await advance(id, 'TO_HOSPITAL');
+      const first = await post('crew', `/incidents/${id}/handover-token`);
+      expect(first.status).toBe(201);
+      expect(
+        (
+          await post('hospital', '/hospital/handover/receive', {
+            code: first.body.code,
+          })
+        ).status,
+      ).toBe(409);
+      const second = await post('crew', `/incidents/${id}/handover-token`);
+      expect(second.status).toBe(201);
+      await advance(id, 'ARRIVED');
+      expect(
+        (
+          await post('hospital', '/hospital/handover/receive', {
+            code: first.body.code,
+          })
+        ).status,
+      ).toBe(409);
+      await db.handoverToken.updateMany({
+        where: { incidentId: id, revokedAt: null },
+        data: { expiresAt: new Date(Date.now() - 1000) },
+      });
+      expect(
+        (
+          await post('hospital', '/hospital/handover/receive', {
+            code: second.body.code,
+          })
+        ).status,
+      ).toBe(409);
+      const fresh = await post('crew', `/incidents/${id}/handover-token`);
+      const stored = await db.handoverToken.findFirst({
+        where: { incidentId: id, revokedAt: null },
+      });
+      expect(stored?.tokenHash).not.toContain(
+        fresh.body.code.replace('RESQ-HANDOVER:', ''),
+      );
+      expect(
+        (
+          await post('crew', '/hospital/handover/receive', {
+            code: fresh.body.code,
+          })
+        ).status,
+      ).toBe(403);
+      // A valid hospital role with another identity cannot redeem the assigned hospital's code.
+      const outsiderPassword = randomBytes(24).toString('base64url');
+      const outsiderEmail = `unassigned-${fixture}@workflow.resq.test`;
+      const outsider = await auth.api.signUpEmail({
+        body: {
+          name: 'Unassigned hospital',
+          email: outsiderEmail,
+          password: outsiderPassword,
+        },
+      });
+      users.outsider = { id: outsider.user.id, cookie: '', password: '' };
+      await db.user.update({
+        where: { id: outsider.user.id },
+        data: { role: 'HOSPITAL' },
+      });
+      const outsiderAgent = request.agent(app);
+      expect(
+        (
+          await outsiderAgent
+            .post('/api/auth/sign-in/email')
+            .set('Origin', origin)
+            .send({ email: outsiderEmail, password: outsiderPassword })
+        ).status,
+      ).toBe(200);
+      expect(
+        (
+          await outsiderAgent
+            .post('/hospital/handover/receive')
+            .set('Origin', origin)
+            .send({ code: fresh.body.code })
+        ).status,
+      ).toBe(404);
+      const responses = await Promise.all([
+        post('hospital', '/hospital/handover/receive', {
+          code: fresh.body.code,
+        }),
+        post('hospital', '/hospital/handover/receive', {
+          code: fresh.body.code,
+        }),
+      ]);
+      expect(responses.map((r) => r.status).sort()).toEqual([200, 409]);
+      expect(
+        (await post('crew', `/incidents/${id}/handover-token`)).status,
+      ).toBe(409);
+      expect(
+        await db.emergencyStatusHistory.count({
+          where: {
+            incidentId: id,
+            note: 'Receiving hospital acknowledged secure QR handover',
+          },
+        }),
+      ).toBe(1);
+      expect(
+        (await db.emergencyIncident.findUnique({ where: { id } }))?.status,
+      ).toBe('ARRIVED');
+      await advance(id, 'COMPLETED', 'hospital');
+      expect(
+        (await post('hospital', `/hospital/patients/${id}/discharge`)).status,
+      ).toBe(200);
+    });
     it('issues hashed email-bound staff invitations and invalidates sessions on claim', async () => {
       const email = (
         await db.user.findUniqueOrThrow({ where: { id: users.other.id } })
