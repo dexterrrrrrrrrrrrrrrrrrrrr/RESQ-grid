@@ -1,3 +1,4 @@
+import { Link } from 'react-router';
 import { IssueHandover, ReceiveHandover } from '../components/QrHandover';
 import { Freshness } from '../components/Freshness';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
@@ -59,6 +60,16 @@ export function HospitalWorkspace() {
           {message}
         </p>
       )}
+      <section className="workspace-card settings-card">
+        <h2>Talk to the incoming crew</h2>
+        <p>
+          Open an assigned request to join its private video or audio
+          consultation.
+        </p>
+        <Link className="button primary" to="/hospital/consultations">
+          Open video consultation
+        </Link>
+      </section>
       <ReceiveHandover onReceived={refresh} />
       <section className="workspace-card settings-card">
         <h2>Bed capacity</h2>

@@ -171,6 +171,18 @@ export function CareWorkspace({ section = 'overview' }: { section?: string }) {
         </div>
       </div>
       <LiveOperations role={user.role} network={network} refresh={refresh} />
+      {['AMBULANCE', 'HOSPITAL'].includes(user.role) && (
+        <section className="workspace-card settings-card">
+          <h2>Video consultation</h2>
+          <p>
+            Talk with the assigned ambulance crew or receiving hospital for an
+            active request. Both teams join the same request.
+          </p>
+          <Link className="button primary" to={`/${config.slug}/consultations`}>
+            Open video consultation
+          </Link>
+        </section>
+      )}
       {user.role === 'AMBULANCE' && (
         <section className="workspace-card settings-card">
           <h2>QR hospital handover</h2>
