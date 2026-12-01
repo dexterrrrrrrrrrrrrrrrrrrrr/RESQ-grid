@@ -126,7 +126,7 @@ To use an existing dedicated PostgreSQL database, set `LOCAL_DATABASE=0` and a p
 
 ### Video consultation and private phone checks
 
-Assigned teams can open **Video consultation** from either staff workspace. See [call verification and device limits](docs/VIDEO_CONSULTATION_CHECK.md) and [private phone-testing preparation](docs/PRIVATE_PHONE_TESTING.md). `npm run phone:check` checks local readiness without publishing anything. No public phone link or TURN relay is active.
+Assigned teams can open **Video consultation** from either staff workspace. Camera-unavailable errors can fall back to microphone only, and interrupted calls release capture after a bounded recovery window. See [call recovery behavior and checks](docs/CONSULTATION_RECOVERY.md). See [call verification and device limits](docs/VIDEO_CONSULTATION_CHECK.md) and [private phone-testing preparation](docs/PRIVATE_PHONE_TESTING.md). `npm run phone:check` checks local readiness without publishing anything. No public phone link or TURN relay is active.
 
 ### Response messages
 
