@@ -352,3 +352,44 @@ export const MessagePageSchema = z.object({
   messages: z.array(IncidentMessageSchema),
   nextBefore: z.string().uuid().nullable(),
 });
+
+export const ReportInputSchema = z
+  .object({
+    title: z.string().trim().min(1).max(120),
+    text: z.string().trim().min(30).max(12000),
+    consent: z.literal(true),
+    save: z.boolean().default(false),
+  })
+  .strict();
+export const ReportFindingSchema = z.object({
+  test: z.string(),
+  value: z.string(),
+  unit: z.string().nullable(),
+  reference: z.string().nullable(),
+  quote: z.string(),
+  comparison: z.enum(['ABOVE', 'BELOW', 'WITHIN', 'NOT_COMPARED']),
+  explanation: z.string(),
+  question: z.string(),
+  sourceUrl: z.string().url(),
+});
+export const ReportAnalysisSchema = z.object({
+  findings: z.array(ReportFindingSchema).min(1).max(20),
+  model: z.string(),
+  analyzedAt: z.string().datetime(),
+  limitations: z.array(z.string()),
+});
+export const ReportDocumentSchema = z.object({
+  id: z.string().uuid().nullable(),
+  title: z.string(),
+  text: z.string(),
+  analysis: ReportAnalysisSchema,
+  createdAt: z.string().datetime(),
+});
+export type ReportDocument = z.infer<typeof ReportDocumentSchema>;
+export const ReportListSchema = z.array(
+  z.object({
+    id: z.string().uuid(),
+    title: z.string(),
+    createdAt: z.string().datetime(),
+  }),
+);
