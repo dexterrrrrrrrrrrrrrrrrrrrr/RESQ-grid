@@ -35,3 +35,17 @@ Existing build output includes a large-bundle advisory. Test output includes Pos
 No public HTTPS endpoint or reachable TURN relay was configured or started. Camera video and an actual two-phone consultation across separate mobile networks remain unverified. Both teams need a reachable, trusted HTTPS address for phone testing; localhost on a phone reaches that phone. A relay may be needed when direct connections are blocked. No paid provider or recording service has been added.
 
 Implementation references: [Socket.IO acknowledgement timeouts](https://socket.io/docs/v4/emitting-events/), [browser incoming byte counters](https://developer.mozilla.org/en-US/docs/Web/API/RTCInboundRtpStreamStats/bytesReceived).
+
+## Mac-only follow-up verification — 1 December 2026
+
+The temporary Wi-Fi supervisor was stopped and the normal loopback-only product restarted. No certificate trust was installed. Two actual Chrome browser profiles (crew in Incognito, hospital in Guest) joined an explicitly marked temporary QA assignment. These were real browser media sessions using the Mac FaceTime HD camera and built-in microphone, not mocked devices or fixture SDP.
+
+Both interfaces reached Connected and independently reported increasing incoming audio and video RTP bytes. Native remote-video controls changed from Play to Pause after manual playback. Mute/unmute and camera pause/re-enable controls changed state. Ending from the hospital reached Consultation ended on both sides; persisted consultation rows had ENDED status and end timestamps, and browser capture indicators cleared. This proves local media transport and browser playback state. The automated operator cannot certify human-audible clarity or visual clinical quality. Different devices and mobile-network/TURN behavior remain unverified.
+
+Chrome blocked remote autoplay. The product now displays an explicit Play response audio and video action when this happens and clears the playback prompt on successful playback or the video's playing event. A focused DOM regression reproduces autoplay rejection, manual retry and capture release on unmount.
+
+The crew also received real device-derived Mac location fixes (approximately ±35–37 metres) that persisted in PostgreSQL and appeared in the command workspace. Sharing continued while navigating to consultations. Final persisted sharing state was false. The QA site's initial coordinates were supplied fixture coordinates, separately labelled; they were not claimed as GPS. Actual phone movement remains unverified.
+
+Only the temporary QA accounts, assignment and resources were removed. Existing user requests were preserved. No media recording was created. Mac-only service readiness passed after returning from Wi-Fi mode.
+
+Follow-up checks: production build, lint and formatting passed. Final suite: 112 JavaScript/TypeScript tests plus seven Python tests passed (119 total). The existing bundle-size advisory and dependency deprecation warnings remain.

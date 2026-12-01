@@ -105,6 +105,7 @@ export function createApp(
       );
     });
   }
+  app.use('/reports/analyze', express.json({ limit: '64kb' }));
   app.use(express.json({ limit: '16kb' }));
   if (workflow) app.use(workflow);
   app.get('/health', (_req, res) => {
