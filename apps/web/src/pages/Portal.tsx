@@ -1,3 +1,8 @@
+import {
+  CrewLocationProvider,
+  CrewLocationStatus,
+  useCrewLocation,
+} from '../components/CrewLocationProvider';
 import { ConsultationWorkspace } from './ConsultationWorkspace';
 import { CoverageWorkspace } from './CoverageWorkspace';
 import { HospitalWorkspace } from './HospitalWorkspace';
@@ -39,6 +44,18 @@ import { api, HttpError, NetworkError } from '../lib/api';
 import { commonNavigation, portals, portalPath } from '../data/portals';
 
 export function PortalLayout() {
+  const { user } = useSession();
+  return (
+    <CrewLocationProvider
+      key={`${user?.id}:${user?.role}`}
+      enabled={user?.role === 'AMBULANCE'}
+    >
+      <PortalContents />
+    </CrewLocationProvider>
+  );
+}
+function PortalContents() {
+  const crewLocation = useCrewLocation();
   const { workspace } = useParams();
   const { user, setUser } = useSession();
   const navigate = useNavigate();
@@ -130,6 +147,7 @@ export function PortalLayout() {
     setSigningOut(true);
     setError('');
     try {
+      if (user?.role === 'AMBULANCE') await crewLocation.stop().catch(() => {});
       await api('/auth/sign-out', { method: 'POST', body: '{}' });
       setUser(null);
       navigate('/login', { replace: true });
@@ -237,6 +255,7 @@ export function PortalLayout() {
         </header>
         <main className="workspace-main">
           <OfflineStatus />
+          {role === 'AMBULANCE' && <CrewLocationStatus />}
           {error && (
             <div className="form-error workspace-error" role="alert">
               <CircleAlert size={20} />

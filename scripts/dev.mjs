@@ -119,7 +119,7 @@ try {
     '@resq/web',
   ]);
   console.log(
-    'Starting RESQ Grid at http://localhost:5173. Ctrl+C stops all services.',
+    `Starting RESQ Grid at ${process.env.RESQ_LAN_IP ? process.env.WEB_ORIGIN : 'http://localhost:5173'}. Ctrl+C stops all services.`,
   );
 } catch (error) {
   console.error(error.message);
