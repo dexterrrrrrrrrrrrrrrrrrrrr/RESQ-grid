@@ -126,6 +126,26 @@ try {
   const incident = await guest('/incidents', input, 201);
   incidentId = incident.id;
   assert.equal((await guest('/incidents', input, 201)).id, incidentId);
+  const messageInput = {
+    clientKey: randomUUID(),
+    body: 'QA communication check: use the east entrance.',
+  };
+  const savedMessage = await guest(
+    `/incidents/${incidentId}/messages`,
+    messageInput,
+    201,
+  );
+  assert.equal(
+    (await guest(`/incidents/${incidentId}/messages`, messageInput, 201)).id,
+    savedMessage.id,
+  );
+  assert(
+    (await command.request(`/incidents/${incidentId}/messages`)).messages.some(
+      (m: { id: string }) => m.id === savedMessage.id,
+    ),
+  );
+  await crew.request(`/incidents/${incidentId}/messages`, undefined, 404);
+
   assert(
     (await command.request('/incidents')).some(
       (i: { id: string }) => i.id === incidentId,
@@ -145,6 +165,22 @@ try {
   assert(
     (await hospital.request('/incidents')).some(
       (i: { id: string }) => i.id === incidentId,
+    ),
+  );
+
+  assert(
+    (await crew.request(`/incidents/${incidentId}/messages`)).messages.some(
+      (m: { id: string }) => m.id === savedMessage.id,
+    ),
+  );
+  const reply = await crew.request(
+    `/incidents/${incidentId}/messages`,
+    { clientKey: randomUUID(), body: 'QA crew reply: east entrance received.' },
+    201,
+  );
+  assert(
+    (await guest(`/incidents/${incidentId}/messages`)).messages.some(
+      (m: { id: string }) => m.id === reply.id,
     ),
   );
   for (const status of ['ACCEPTED', 'EN_ROUTE', 'AT_SCENE'])
@@ -190,7 +226,7 @@ try {
   for (const icon of manifest.icons)
     assert.equal((await fetch(`${origin}${icon.src}`)).status, 200);
   console.log(
-    'PASS: real website proxy guest SOS, duplicate retry, command live notification, crew and hospital visibility, fresh supplied telemetry, dispatch, hospital confirmation, secure QR handover, admission, discharge, bed restoration, crew release, guest tracking and app manifest/icons. Physical device GPS, speech and video were not simulated or claimed.',
+    'PASS: real website proxy guest SOS, duplicate retry, command live notification, crew and hospital visibility, fresh supplied telemetry, dispatch, scoped persistent citizen/crew messages and duplicate retry, hospital confirmation, secure QR handover, admission, discharge, bed restoration, crew release, guest tracking and app manifest/icons. Physical device GPS, speech and video were not simulated or claimed.',
   );
 } finally {
   socket?.disconnect();
