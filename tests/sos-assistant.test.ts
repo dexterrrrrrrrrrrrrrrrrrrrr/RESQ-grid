@@ -4,6 +4,7 @@ import request from 'supertest';
 import {
   createSosAssistantRouter,
   verifiedSosDraft,
+  validateTranslation,
 } from '../apps/api/src/sos-assistant.js';
 import { WorkflowError } from '../apps/api/src/emergencies.js';
 import { speechError } from '../apps/web/src/lib/speech.js';
@@ -178,5 +179,86 @@ describe('Evidence-bound local SOS assistant', () => {
     expect(speechError('network')).toContain('has not been sent');
     expect(speechError('not-allowed')).toContain('permission');
     expect(speechError('audio-capture')).toContain('No microphone');
+  });
+});
+
+describe('Multilingual translation boundaries', () => {
+  it('keeps numerals and rejects changes or a non-English result', () => {
+    expect(
+      validateTranslation(
+        { english: '2 people need help near the bus stop.' },
+        '2 लोगों को मदद चाहिए।',
+      ).english,
+    ).toContain('2 people');
+    expect(
+      validateTranslation(
+        { english: 'Two people need help.' },
+        '2 लोगों को मदद चाहिए।',
+      ).english,
+    ).toContain('Two');
+    expect(() =>
+      validateTranslation(
+        { english: 'Three people need help.' },
+        '2 लोगों को मदद चाहिए।',
+      ),
+    ).toThrow();
+    expect(() =>
+      validateTranslation(
+        { english: '3 people need help.' },
+        '2 लोगों को मदद चाहिए।',
+      ),
+    ).toThrow();
+    expect(() =>
+      validateTranslation({ english: 'ನನಗೆ ಸಹಾಯ ಬೇಕು' }, 'ನನಗೆ ಸಹಾಯ ಬೇಕು'),
+    ).toThrow();
+  });
+  it('uses the local model and returns a translation without creating a request', async () => {
+    const fetcher = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            message: {
+              content: 'I need help near the bus stop.',
+            },
+          }),
+          { status: 200 },
+        ),
+    );
+    vi.stubGlobal('fetch', fetcher);
+    const response = await request(app())
+      .post('/sos/translate')
+      .send({ text: 'ನನಗೆ ಬಸ್ ನಿಲ್ದಾಣದ ಬಳಿ ಸಹಾಯ ಬೇಕು.', language: 'kn-IN' });
+    expect(response.status).toBe(200);
+    expect(response.body.english).toContain('bus stop');
+    const body = JSON.parse(fetcher.mock.calls[0][1].body);
+    expect(body.messages[0].content).toContain('Kannada');
+    expect(String(fetcher.mock.calls[0][0])).toContain('127.0.0.1');
+  });
+  it('rejects staff, unsupported languages and unavailable models without a fabricated translation', async () => {
+    expect(
+      (
+        await request(app('COMMAND'))
+          .post('/sos/translate')
+          .send({ text: 'नमस्ते मुझे मदद चाहिए', language: 'hi-IN' })
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await request(app())
+          .post('/sos/translate')
+          .send({ text: 'Need help', language: 'te-IN' })
+      ).status,
+    ).toBe(400);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw new Error('offline');
+      }),
+    );
+    const response = await request(app())
+      .post('/sos/translate')
+      .send({ text: 'नमस्ते मुझे मदद चाहिए', language: 'hi-IN' });
+    expect(response.status).toBe(503);
+    expect(response.body).not.toHaveProperty('english');
   });
 });
