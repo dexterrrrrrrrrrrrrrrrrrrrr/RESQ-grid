@@ -149,9 +149,13 @@ describe.skipIf(process.env.RUN_DB_TESTS !== '1')(
           'expiresAt',
           'hospital',
           'timeline',
+          'location',
+          'ambulanceLocation',
         ].sort(),
       );
       expect(result.body.status).toBe('REQUESTED');
+      expect(result.body.location).toBeNull();
+      expect(result.body.ambulanceLocation).toBeNull();
       expect(result.body.timeline.length).toBe(1);
       expect(Object.keys(result.body.timeline[0]).sort()).toEqual([
         'at',
@@ -173,6 +177,80 @@ describe.skipIf(process.env.RUN_DB_TESTS !== '1')(
       const listed = await owner.get(`/incidents/${id}/tracking-links`);
       expect(listed.body[0].id).toBe(linkId);
       expect(JSON.stringify(listed.body)).not.toContain(token);
+    });
+    it('shares coordinates only with explicit permission and hides stale, stopped or released crew GPS', async () => {
+      const made = await owner
+        .post(`/incidents/${id}/tracking-links`)
+        .set('Origin', origin)
+        .send({ hours: 1, shareLocation: true });
+      expect(made.status).toBe(201);
+      expect(made.body.shareLocation).toBe(true);
+      const crew = await db.ambulance.create({
+        data: {
+          label: `tracking-${randomUUID()}`,
+          latitude: 12.91,
+          longitude: 77.61,
+          sharing: true,
+          locationAt: new Date(),
+          accuracy: 15,
+        },
+      });
+      await db.ambulanceAssignment.create({
+        data: { incidentId: id, ambulanceId: crew.id },
+      });
+      const read = () =>
+        request(app).post('/tracking/view').send({ token: made.body.token });
+      try {
+        const fresh = await read();
+        expect(fresh.body.location).toEqual({
+          latitude: 12.9,
+          longitude: 77.6,
+        });
+        expect(fresh.body.ambulanceLocation).toMatchObject({
+          latitude: 12.91,
+          longitude: 77.61,
+          accuracy: 15,
+        });
+        await db.ambulance.update({
+          where: { id: crew.id },
+          data: { latitude: 12.92, locationAt: new Date() },
+        });
+        expect((await read()).body.ambulanceLocation.latitude).toBe(12.92);
+        await db.ambulance.update({
+          where: { id: crew.id },
+          data: { locationAt: new Date(Date.now() - 121000) },
+        });
+        expect((await read()).body.ambulanceLocation).toBeNull();
+        await db.ambulance.update({
+          where: { id: crew.id },
+          data: { locationAt: new Date(), sharing: false },
+        });
+        expect((await read()).body.ambulanceLocation).toBeNull();
+        await db.ambulance.update({
+          where: { id: crew.id },
+          data: { sharing: true },
+        });
+        await db.ambulanceAssignment.update({
+          where: { incidentId: id },
+          data: { releasedAt: new Date() },
+        });
+        expect((await read()).body.ambulanceLocation).toBeNull();
+        const statusOnly = await request(app)
+          .post('/tracking/view')
+          .send({ token });
+        expect(statusOnly.body.location).toBeNull();
+        expect(statusOnly.body.ambulanceLocation).toBeNull();
+        await owner
+          .post(`/incidents/${id}/tracking-links/${made.body.id}/revoke`)
+          .set('Origin', origin)
+          .send({});
+        expect((await read()).status).toBe(404);
+      } finally {
+        await db.ambulanceAssignment.deleteMany({
+          where: { ambulanceId: crew.id },
+        });
+        await db.ambulance.delete({ where: { id: crew.id } });
+      }
     });
     it('requires trusted origin for link management and rejects malformed lifetime/token', async () => {
       expect(
