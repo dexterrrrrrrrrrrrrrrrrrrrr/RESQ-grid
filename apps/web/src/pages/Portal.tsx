@@ -1,3 +1,4 @@
+import { ConsultationWorkspace } from './ConsultationWorkspace';
 import { CoverageWorkspace } from './CoverageWorkspace';
 import { HospitalWorkspace } from './HospitalWorkspace';
 import { TeamWorkspace, ClaimInvite } from './TeamWorkspace';
@@ -274,6 +275,7 @@ export function ModulePage() {
   if (!module) return <NotFound />;
   if (module.path === 'care' || module.path === 'resources')
     return <HospitalWorkspace />;
+  if (module.path === 'consultations') return <ConsultationWorkspace />;
   if (module.path === 'coverage') return <CoverageWorkspace />;
   if (module.path === 'team') return <TeamWorkspace />;
   if (module.path === 'planning') return <PlanningWorkspace />;
