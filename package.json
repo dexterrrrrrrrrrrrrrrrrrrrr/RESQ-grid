@@ -34,7 +34,8 @@
     "turn:config": "node scripts/turn-config.mjs",
     "preview:product": "RESQ_PREVIEW=1 node scripts/dev.mjs",
     "verify:voice": "tsx scripts/verify-voice.ts",
-    "verify:sync": "tsx scripts/verify-sync.ts"
+    "verify:sync": "tsx scripts/verify-sync.ts",
+    "verify:app": "tsx scripts/verify-emergency-app.ts"
   },
   "dependencies": {
     "dotenv": "^16.5.0"
