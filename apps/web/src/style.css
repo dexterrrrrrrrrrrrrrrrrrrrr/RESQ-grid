@@ -3410,3 +3410,62 @@ textarea::placeholder {
     flex-wrap: wrap;
   }
 }
+
+.sos-details,
+.trusted-tracking,
+.incident-translation {
+  display: grid;
+  gap: 0.85rem;
+  min-width: 0;
+}
+.sos-details label,
+.trusted-tracking label {
+  display: grid;
+  gap: 0.4rem;
+  font-weight: 600;
+}
+.sos-details .checkbox-field {
+  display: flex;
+  font-weight: 400;
+}
+.sos-details input[type='checkbox'] {
+  width: auto;
+}
+.sos-details select,
+.sos-details textarea,
+.trusted-tracking select,
+.trusted-tracking input {
+  width: 100%;
+  min-width: 0;
+  padding: 0.75rem;
+  border: 1px solid #ced8e0;
+  border-radius: 0.7rem;
+  background: #fff;
+  color: #172a3a;
+  font: inherit;
+}
+.trusted-tracking,
+.incident-translation {
+  margin: 1.25rem 0;
+  padding: 1rem;
+  border: 1px solid #dbe4ea;
+  border-radius: 1rem;
+  background: #f8fafb;
+}
+.trusted-tracking h3,
+.trusted-tracking p,
+.incident-translation p {
+  margin: 0;
+}
+.trusted-tracking ul {
+  display: grid;
+  gap: 0.8rem;
+  padding-left: 1.2rem;
+}
+.trusted-tracking li {
+  overflow-wrap: anywhere;
+}
+.incident-translation p {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}

@@ -133,3 +133,9 @@ Assigned teams can open **Video consultation** from either staff workspace. Came
 Each authorized request now includes a persistent citizen/command/assigned-team conversation, with explicit send confirmation, live updates, safe duplicate retries and older-message pagination. Closed responses are read-only. No external messaging provider is used. See [request messaging and actual verification](docs/REQUEST_MESSAGES.md).
 
 Private one-phone-and-Mac testing can be prepared without opening network access. See [private phone testing](docs/PRIVATE_PHONE_TESTING.md). Crew sharing now survives navigation within the workspace, and live care updates preserve unfinished handover drafts; see [GPS and care synchronization](docs/CREW_GPS_AND_CARE_SYNC.md).
+
+## Multilingual SOS and trusted contacts
+
+SOS supports English, Hindi and Kannada message input and browser dictation language selection. Optional local TranslateGemma translation requires review before an English version is sent alongside the preserved original. Run `npm run ai:setup:translation` once to download the free local model (about 3.3 GB). AI translation can make mistakes; the original SOS remains sendable without it.
+
+Citizen request details and the SOS receipt can create a private tracking link lasting 1, 6 or 24 hours. Contacts see response progress and receiving hospital, with no patient report, messages or precise coordinates. Links are revocable, capped at three active per request, and stored only as token hashes. Share them yourself; no message is sent automatically. A localhost link only works on this Mac; remote sharing still needs reachable HTTPS hosting. See [usage, privacy and verification](docs/MULTILINGUAL_TRUSTED_TRACKING.md). With the local model and app running, `npm run verify:trusted-sos` checks actual translations and restricted tracking with disposable records.
