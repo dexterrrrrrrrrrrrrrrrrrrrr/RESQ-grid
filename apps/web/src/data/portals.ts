@@ -36,7 +36,7 @@ export const portals: Record<Role, PortalConfig> = {
     short: 'Personal workspace',
     title: 'Your care, connected.',
     description:
-      'One place for emergency assistance, your health records, and the people looking after you.',
+      'Request emergency assistance and follow the people helping you, from dispatch to hospital admission.',
     icon: HeartPulse,
     accent: 'teal',
     modules: [
@@ -46,7 +46,7 @@ export const portals: Record<Role, PortalConfig> = {
         icon: ClipboardList,
         title: 'Your emergency requests',
         description:
-          'Your requests and their response updates will appear here when emergency coordination becomes available.',
+          'Your emergency requests, assigned teams and response timelines.',
       },
       {
         path: 'records',
@@ -74,7 +74,7 @@ export const portals: Record<Role, PortalConfig> = {
         icon: ClipboardList,
         title: 'Your response assignments',
         description:
-          'Assigned emergencies and acceptance controls will appear here when dispatch becomes available.',
+          'Accept assigned emergencies and keep everyone informed as you respond.',
       },
       {
         path: 'journeys',
@@ -82,7 +82,7 @@ export const portals: Record<Role, PortalConfig> = {
         icon: Route,
         title: 'A clear path to care',
         description:
-          'Trip tracking and patient handover details are coming soon. There are no journeys to display.',
+          'Follow your response steps from acceptance to hospital handover.',
       },
     ],
   },
@@ -102,7 +102,7 @@ export const portals: Record<Role, PortalConfig> = {
         icon: ClipboardList,
         title: 'Incoming patient requests',
         description:
-          'Patient arrival requests and admission confirmations will appear here when hospital coordination becomes available.',
+          'Confirm incoming patients and complete admission when the crew arrives.',
       },
       {
         path: 'resources',
@@ -110,7 +110,7 @@ export const portals: Record<Role, PortalConfig> = {
         icon: BedDouble,
         title: 'Resources your team can count on',
         description:
-          'Bed capacity, equipment and resource updates are coming soon. No availability is being reported yet.',
+          'View your hospital beds, including available, reserved and occupied capacity.',
       },
     ],
   },
@@ -130,15 +130,15 @@ export const portals: Record<Role, PortalConfig> = {
         icon: ClipboardList,
         title: 'Emergency coordination',
         description:
-          'Incoming incidents and dispatch controls will appear here when emergency coordination becomes available.',
+          'Review incoming incidents and assign an available crew and receiving hospital.',
       },
       {
         path: 'coverage',
-        label: 'Response coverage',
+        label: 'Response network',
         icon: MapPinned,
         title: 'Understand your response network',
         description:
-          'Ambulance coverage and hospital capacity views are coming soon. No live locations are being displayed.',
+          'View connected ambulance crews and hospital bed availability.',
       },
     ],
   },
