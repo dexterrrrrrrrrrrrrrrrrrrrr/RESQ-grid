@@ -27,6 +27,7 @@ export function ConsultationPanel({ incidentId }: { incidentId: string }) {
   const [audioOnly, setAudioOnly] = useState(false);
   const [relay, setRelay] = useState(false);
   const [quality, setQuality] = useState('');
+  const [playbackBlocked, setPlaybackBlocked] = useState(false);
   const [incoming, setIncoming] = useState({ audio: false, video: false });
   function cleanup() {
     generation.current++;
@@ -49,6 +50,7 @@ export function ConsultationPanel({ incidentId }: { incidentId: string }) {
     setBusy(false);
     setJoined(false);
     setQuality('');
+    setPlaybackBlocked(false);
     setIncoming({ audio: false, video: false });
     setStatus(message);
   }
@@ -60,6 +62,7 @@ export function ConsultationPanel({ incidentId }: { incidentId: string }) {
     setError('');
     setJoined(false);
     setQuality('');
+    setPlaybackBlocked(false);
     setIncoming({ audio: false, video: false });
     setStatus('Requesting camera and microphone access');
     try {
@@ -133,10 +136,7 @@ export function ConsultationPanel({ incidentId }: { incidentId: string }) {
         if (remote.current) {
           remote.current.srcObject = e.streams[0] ?? new MediaStream([e.track]);
           void remote.current.play().catch(() => {
-            if (current())
-              setError(
-                'Use the remote video play control to hear the consultation.',
-              );
+            if (current()) setPlaybackBlocked(true);
           });
         }
       };
@@ -366,7 +366,13 @@ export function ConsultationPanel({ incidentId }: { incidentId: string }) {
           <span>You</span>
         </div>
         <div>
-          <video ref={remote} autoPlay playsInline controls />
+          <video
+            ref={remote}
+            autoPlay
+            playsInline
+            controls
+            onPlaying={() => setPlaybackBlocked(false)}
+          />
           <span>Response partner</span>
         </div>
       </div>
@@ -431,6 +437,27 @@ export function ConsultationPanel({ incidentId }: { incidentId: string }) {
           video: {incoming.video ? 'receiving data' : 'waiting for data'}.
           Checked every 5 seconds; confirm sound and picture with your teammate.
         </p>
+      )}
+      {joined && playbackBlocked && (
+        <div role="status">
+          <p>
+            Your browser paused incoming sound and picture. Select Play to start
+            playback.
+          </p>
+          <Button
+            variant="outline"
+            onClick={() => {
+              const video = remote.current;
+              if (video)
+                void video
+                  .play()
+                  .then(() => setPlaybackBlocked(false))
+                  .catch(() => setPlaybackBlocked(true));
+            }}
+          >
+            Play response audio and video
+          </Button>
+        </div>
       )}
       {quality && <p>{quality}</p>}
       <p className="input-note">
