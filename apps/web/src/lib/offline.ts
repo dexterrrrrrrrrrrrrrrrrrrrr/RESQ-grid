@@ -207,6 +207,8 @@ export async function flushOutbox(user: PublicUser) {
         await api(op.path, { method: 'POST', body: JSON.stringify(op.body) });
         await offlineDb.outbox.delete(op.id);
         announce();
+        if (typeof window !== 'undefined')
+          window.dispatchEvent(new Event('resq-delivered'));
       } catch (error) {
         if (
           error instanceof NetworkError ||

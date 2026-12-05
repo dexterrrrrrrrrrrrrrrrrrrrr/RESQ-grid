@@ -32,7 +32,10 @@ describe.skipIf(process.env.RUN_DB_TESTS !== '1')(
     const realtime = attachRealtime(server, auth, db, origin);
     events.publish = realtime.publish;
     const fixture = randomUUID();
-    const users: Record<string, { id: string; cookie: string }> = {};
+    const users: Record<
+      string,
+      { id: string; cookie: string; password: string }
+    > = {};
     const sockets: Socket[] = [];
     const agents: Record<string, ReturnType<typeof request.agent>> = {};
     let resourceId: string;
@@ -53,7 +56,7 @@ describe.skipIf(process.env.RUN_DB_TESTS !== '1')(
         const result = await auth.api.signUpEmail({
           body: { name: `Workflow ${key}`, email, password },
         });
-        users[key] = { id: result.user.id, cookie: '' };
+        users[key] = { id: result.user.id, cookie: '', password };
         await db.user.update({
           where: { id: result.user.id },
           data: { role: role as Role },
@@ -113,6 +116,9 @@ describe.skipIf(process.env.RUN_DB_TESTS !== '1')(
       if (ambulanceId)
         await db.ambulance.delete({ where: { id: ambulanceId } });
       if (hospitalId) await db.hospital.delete({ where: { id: hospitalId } });
+      await db.accessInvite.deleteMany({
+        where: { createdBy: users.command.id },
+      });
       await db.planningRun.deleteMany({
         where: { actorId: { in: Object.values(users).map((u) => u.id) } },
       });
@@ -572,6 +578,194 @@ describe.skipIf(process.env.RUN_DB_TESTS !== '1')(
           })
         ).status,
       ).toBe(409);
+    });
+    it('updates capacity with conflict checks, hands over care and releases a bed once on discharge', async () => {
+      const before = await db.hospitalResource.findUniqueOrThrow({
+        where: { id: resourceId },
+      });
+      const capacity = {
+        total: before.total + 2,
+        expectedUpdatedAt: before.updatedAt.toISOString(),
+      };
+      expect(
+        (
+          await post(
+            'citizen',
+            `/hospital/resources/${resourceId}/capacity`,
+            capacity,
+          )
+        ).status,
+      ).toBe(403);
+      expect(
+        (
+          await post(
+            'hospital',
+            `/hospital/resources/${resourceId}/capacity`,
+            capacity,
+          )
+        ).status,
+      ).toBe(200);
+      expect(
+        (
+          await post(
+            'hospital',
+            `/hospital/resources/${resourceId}/capacity`,
+            capacity,
+          )
+        ).status,
+      ).toBe(409);
+      const current = await db.hospitalResource.findUniqueOrThrow({
+        where: { id: resourceId },
+      });
+      expect(
+        (
+          await post('hospital', `/hospital/resources/${resourceId}/capacity`, {
+            total: 0,
+            expectedUpdatedAt: current.updatedAt.toISOString(),
+          })
+        ).status,
+      ).toBe(409);
+      const doctor = await post('hospital', '/hospital/doctors', {
+        name: 'Verification Doctor',
+        specialty: 'Emergency medicine',
+      });
+      expect(doctor.status).toBe(201);
+      const id = await create();
+      expect((await post('command', `/incidents/${id}/assign`)).status).toBe(
+        200,
+      );
+      const input = {
+        handover: 'Verification handover: observations recorded by crew.',
+        doctorId: null,
+        expectedUpdatedAt: null,
+      };
+      expect(
+        (await post('citizen', `/incidents/${id}/care`, input)).status,
+      ).toBe(404);
+      const handover = await post('crew', `/incidents/${id}/care`, input);
+      expect(handover.status).toBe(200);
+      expect((await post('crew', `/incidents/${id}/care`, input)).status).toBe(
+        409,
+      );
+      expect(
+        (
+          await post('crew', `/incidents/${id}/care`, {
+            ...input,
+            doctorId: doctor.body.id,
+            expectedUpdatedAt: handover.body.updatedAt,
+          })
+        ).status,
+      ).toBe(403);
+      expect(
+        (
+          await post('hospital', `/incidents/${id}/care`, {
+            ...input,
+            doctorId: randomUUID(),
+            expectedUpdatedAt: handover.body.updatedAt,
+          })
+        ).status,
+      ).toBe(400);
+      expect(
+        (
+          await post('hospital', `/incidents/${id}/care`, {
+            ...input,
+            doctorId: doctor.body.id,
+            expectedUpdatedAt: handover.body.updatedAt,
+          })
+        ).status,
+      ).toBe(200);
+      await finish(id);
+      const patients = await agents.hospital.get('/hospital/care');
+      const patient = patients.body.patients.find(
+        (p: { id: string }) => p.id === id,
+      );
+      expect(patient.care.doctorId).toBe(doctor.body.id);
+      expect(patient.care.admittedAt).not.toBeNull();
+      const occupied = await db.hospitalResource.findUniqueOrThrow({
+        where: { id: resourceId },
+      });
+      expect(
+        (await post('crew', `/hospital/patients/${id}/discharge`)).status,
+      ).toBe(403);
+      const results = await Promise.all([
+        post('hospital', `/hospital/patients/${id}/discharge`),
+        post('hospital', `/hospital/patients/${id}/discharge`),
+      ]);
+      expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+      const after = await db.hospitalResource.findUniqueOrThrow({
+        where: { id: resourceId },
+      });
+      expect(after.available).toBe(occupied.available + 1);
+      expect(after.occupied).toBe(occupied.occupied - 1);
+      expect(after.available + after.reserved + after.occupied).toBe(
+        after.total,
+      );
+      expect(
+        (await agents.citizen.get(`/incidents/${id}`)).body.hospital
+          .confirmation,
+      ).toBe('DISCHARGED');
+    });
+    it('issues hashed email-bound staff invitations and invalidates sessions on claim', async () => {
+      const email = (
+        await db.user.findUniqueOrThrow({ where: { id: users.other.id } })
+      ).email;
+      expect(
+        (await post('citizen', '/team/invite', { email, role: 'HOSPITAL' }))
+          .status,
+      ).toBe(403);
+      expect(
+        (await post('command', '/team/invite', { email, role: 'COMMAND' }))
+          .status,
+      ).toBe(400);
+      const invite = await post('command', '/team/invite', {
+        email,
+        role: 'HOSPITAL',
+      });
+      expect(invite.status).toBe(201);
+      const saved = await db.accessInvite.findUniqueOrThrow({
+        where: { id: invite.body.id },
+      });
+      expect(saved.tokenHash).not.toBe(invite.body.code);
+      expect(
+        (await post('citizen', '/team/claim', { code: invite.body.code }))
+          .status,
+      ).toBe(403);
+      await db.accessInvite.update({
+        where: { id: saved.id },
+        data: { expiresAt: new Date(Date.now() - 1000) },
+      });
+      expect(
+        (await post('other', '/team/claim', { code: invite.body.code })).status,
+      ).toBe(403);
+      await db.accessInvite.update({
+        where: { id: saved.id },
+        data: { expiresAt: new Date(Date.now() + 60000) },
+      });
+      expect(
+        (await post('other', '/team/claim', { code: invite.body.code })).status,
+      ).toBe(200);
+      expect(
+        (await db.user.findUniqueOrThrow({ where: { id: users.other.id } }))
+          .role,
+      ).toBe('HOSPITAL');
+      expect(
+        (await db.accessInvite.findUniqueOrThrow({ where: { id: saved.id } }))
+          .usedAt,
+      ).not.toBeNull();
+      expect((await agents.other.get('/incidents')).status).toBe(401);
+      // Restore the isolated viewer used by the remaining live-scoping check.
+      await db.user.update({
+        where: { id: users.other.id },
+        data: { role: 'CITIZEN' },
+      });
+      const login = await agents.other
+        .post('/api/auth/sign-in/email')
+        .set('Origin', origin)
+        .send({ email, password: users.other.password });
+      expect(login.status).toBe(200);
+      users.other.cookie = login.headers['set-cookie']
+        .map((c: string) => c.split(';')[0])
+        .join('; ');
     });
     async function socketFor(who?: string) {
       const socket = connect(address, {
