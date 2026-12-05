@@ -6,16 +6,36 @@ import {
   type PublicUser,
 } from '@resq/shared';
 import type { createDatabase } from './database.js';
-import type { IncidentMessage } from './generated/prisma/client.js';
+import type {
+  IncidentMessage,
+  MessageAcknowledgement,
+} from './generated/prisma/client.js';
 import {
   WorkflowError,
   incidentInclude,
   visibleTo,
   serial,
 } from './emergencies.js';
-const publicMessage = (message: IncidentMessage) =>
+const includeAcknowledgements = {
+  acknowledgements: {
+    orderBy: [{ createdAt: 'asc' as const }, { id: 'asc' as const }],
+  },
+};
+const publicMessage = (
+  message: IncidentMessage & { acknowledgements: MessageAcknowledgement[] },
+  viewerId: string,
+) =>
   IncidentMessageSchema.parse({
     ...message,
+    isOwn: message.senderId === viewerId,
+    acknowledgedByMe: message.acknowledgements.some(
+      (a) => a.userId === viewerId,
+    ),
+    acknowledgements: message.acknowledgements.map((a) => ({
+      name: a.name,
+      role: a.role,
+      at: a.createdAt.toISOString(),
+    })),
     createdAt: message.createdAt.toISOString(),
   });
 export function createMessagesRouter(
@@ -46,11 +66,12 @@ export function createMessagesRouter(
       where: { incidentId: incident.id },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: 51,
+      include: includeAcknowledgements,
       ...(before ? { cursor: { id: before }, skip: 1 } : {}),
     });
     const page = rows.slice(0, 50);
     res.json({
-      messages: page.reverse().map(publicMessage),
+      messages: page.reverse().map((m) => publicMessage(m, res.locals.user.id)),
       nextBefore: rows.length > 50 ? rows[49].id : null,
     });
   });
@@ -78,6 +99,7 @@ export function createMessagesRouter(
             clientKey: input.clientKey,
           },
         },
+        include: includeAcknowledgements,
       });
       if (existing) {
         if (existing.body !== input.body)
@@ -105,6 +127,7 @@ export function createMessagesRouter(
           'Message limit reached. Wait a minute before sending more.',
         );
       return tx.incidentMessage.create({
+        include: includeAcknowledgements,
         data: {
           ...input,
           incidentId: incident.id,
@@ -114,8 +137,58 @@ export function createMessagesRouter(
         },
       });
     });
-    res.status(201).json(publicMessage(message));
+    res.status(201).json(publicMessage(message, user.id));
     void publish(req.params.id).catch(() => {});
   });
+  router.post(
+    '/incidents/:id/messages/:messageId/acknowledge',
+    async (req, res) => {
+      const user: PublicUser = res.locals.user;
+      if (!z.object({}).strict().safeParse(req.body).success)
+        throw new WorkflowError(
+          400,
+          'Acknowledgements use your signed-in identity.',
+        );
+      const message = await serial(db, async (tx) => {
+        const incident = await tx.emergencyIncident.findUnique({
+          where: { id: req.params.id },
+          include: incidentInclude,
+        });
+        if (!incident || !visibleTo(incident, user))
+          throw new WorkflowError(404, 'Request not found.');
+        const message = await tx.incidentMessage.findFirst({
+          where: { id: req.params.messageId, incidentId: incident.id },
+          include: includeAcknowledgements,
+        });
+        if (!message) throw new WorkflowError(404, 'Message not found.');
+        if (message.senderId === user.id)
+          throw new WorkflowError(
+            409,
+            'You cannot acknowledge your own message.',
+          );
+        if (message.acknowledgements.some((a) => a.userId === user.id))
+          return message;
+        if (['COMPLETED', 'CANCELLED'].includes(incident.status))
+          throw new WorkflowError(
+            409,
+            'This response is closed. Its messages are read-only.',
+          );
+        await tx.messageAcknowledgement.create({
+          data: {
+            messageId: message.id,
+            userId: user.id,
+            name: user.name,
+            role: user.role,
+          },
+        });
+        return tx.incidentMessage.findUniqueOrThrow({
+          where: { id: message.id },
+          include: includeAcknowledgements,
+        });
+      });
+      res.json(publicMessage(message, user.id));
+      void publish(req.params.id).catch(() => {});
+    },
+  );
   return router;
 }
