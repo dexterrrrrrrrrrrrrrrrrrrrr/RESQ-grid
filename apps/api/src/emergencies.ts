@@ -1,3 +1,4 @@
+import { createReportsRouter } from './reports.js';
 import { createMessagesRouter } from './messages.js';
 import { createSosAssistantRouter } from './sos-assistant.js';
 import express from 'express';
@@ -245,6 +246,7 @@ export function createEmergencyRouter(
     [
       '/incidents',
       '/sos',
+      '/reports',
       '/network',
       '/maps',
       '/dispatch',
@@ -293,6 +295,7 @@ export function createEmergencyRouter(
     next();
   });
   router.use(createSosAssistantRouter());
+  router.use(createReportsRouter(db));
   router.use(createMessagesRouter(db, publish));
   router.get('/incidents', async (_req, res) => {
     const user: PublicUser = res.locals.user;
