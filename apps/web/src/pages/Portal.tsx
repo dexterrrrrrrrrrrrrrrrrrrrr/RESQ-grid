@@ -1,3 +1,4 @@
+import { PlanningWorkspace } from './PlanningWorkspace';
 import { MapWorkspace } from './MapWorkspace';
 import { CareWorkspace } from './CareWorkspace';
 import { useEffect, useState, type FormEvent } from 'react';
@@ -233,6 +234,7 @@ export function ModulePage() {
     location.pathname.endsWith(`/${m.path}`),
   );
   if (!module) return <NotFound />;
+  if (module.path === 'planning') return <PlanningWorkspace />;
   if (module.path === 'map') return <MapWorkspace />;
   if (module.path !== 'records') return <CareWorkspace section={module.path} />;
   return (
