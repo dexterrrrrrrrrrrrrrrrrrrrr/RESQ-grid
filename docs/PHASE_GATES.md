@@ -2,7 +2,7 @@
 
 ## Eligibility
 
-User said “uh can do it” when asked about rules; no official text or organizer confirmation was supplied. Work remains on a separate practice branch. Confirm prebuilt-code eligibility before preparing submission code.
+User said development can proceed and explicitly directed that this is the final product. Follow that designation and keep development labels out of the website. Official event-rule text has not been independently reviewed.
 
 ## Blueprint availability
 
@@ -12,9 +12,9 @@ The linked prior conversation was read. It describes an updated 18-page PDF at a
 
 React/Vite/TypeScript, Express/TypeScript, PostgreSQL/Prisma, FastAPI, shared validation, lint/format/tests, localhost scripts and real dependency health. See PHASE_0_REPORT.md for actual results.
 
-## Phase 1 — not started
+## Phase 1 — account checkpoint verified
 
-After Phase 0 review and explicit go-ahead: authentication, secure sessions, server-side authorization, and exactly four portals (Citizen/Patient, Ambulance/Paramedic, Hospital, Command Center). Confirm role provisioning rules before implementation; privileged users must not self-select a role.
+User authorized building the product after the foundation checkpoint. Implemented: authentication, secure sessions, server-side authorization, and exactly four portals (Citizen/Patient, Ambulance/Paramedic, Hospital, Command Center). Confirm role provisioning rules before implementation; privileged users must not self-select a role.
 
 ## Phase 2 — not started
 
