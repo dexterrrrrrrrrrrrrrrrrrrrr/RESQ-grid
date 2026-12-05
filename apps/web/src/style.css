@@ -3073,3 +3073,34 @@ textarea::placeholder {
 .settings-card + .settings-card {
   margin-top: 1.5rem;
 }
+
+.freshness {
+  display: inline-block;
+  font-size: 0.8rem;
+  color: #23665b;
+  background: #e8f5ef;
+  border-radius: 6px;
+  padding: 5px 8px;
+}
+.freshness-stale {
+  color: #855000;
+  background: #fff3d9;
+}
+.qr-handover {
+  margin: 20px 0;
+  padding: 16px;
+  border: 1px solid var(--border, #dfe5e7);
+  border-radius: 12px;
+}
+.qr-handover img {
+  display: block;
+  margin: 12px 0;
+  max-width: 100%;
+}
+.handover-video {
+  width: 100%;
+  max-width: 480px;
+  margin: 12px 0;
+  border-radius: 10px;
+  background: #14252d;
+}
