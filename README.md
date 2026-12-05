@@ -108,3 +108,7 @@ Integration tests create isolated fixture accounts/resources and clean up their 
 - `scripts`: macOS setup, supervisor, database, verification, offline build and optional relay configuration.
 
 To use an existing dedicated PostgreSQL database, set `LOCAL_DATABASE=0` and a private `DATABASE_URL`, then run migrations. The embedded package wrapper carries a beta version tag and is a local development convenience. Lockfiles pin JavaScript and Python dependencies. The `effect` override is a security patch for a Prisma dependency. Production hosting is not configured. Health-record report processing, recovery/nutrition and later integration work are reserved for the event. There is no Judge Evidence Console.
+
+### Video consultation and private phone checks
+
+Assigned teams can open **Video consultation** from either staff workspace. See [call verification and device limits](docs/VIDEO_CONSULTATION_CHECK.md) and [private phone-testing preparation](docs/PRIVATE_PHONE_TESTING.md). `npm run phone:check` checks local readiness without publishing anything. No public phone link or TURN relay is active.
