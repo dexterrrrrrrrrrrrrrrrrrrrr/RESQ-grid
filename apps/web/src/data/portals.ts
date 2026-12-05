@@ -10,6 +10,7 @@ import {
   Route,
   MapPinned,
   UserRound,
+  Video,
   type LucideIcon,
 } from 'lucide-react';
 import type { Role } from '@resq/shared';
@@ -91,6 +92,13 @@ export const portals: Record<Role, PortalConfig> = {
           'Accept assigned emergencies and keep everyone informed as you respond.',
       },
       {
+        path: 'consultations',
+        label: 'Video consultation',
+        icon: Video,
+        title: 'Crew–hospital video',
+        description: 'Meet the receiving hospital on your assigned response.',
+      },
+      {
         path: 'journeys',
         label: 'Journeys',
         icon: Route,
@@ -123,6 +131,13 @@ export const portals: Record<Role, PortalConfig> = {
         icon: FileHeart,
         title: 'Hospital care',
         description: 'Doctor assignment, clinical handover and discharge.',
+      },
+      {
+        path: 'consultations',
+        label: 'Video consultation',
+        icon: Video,
+        title: 'Crew–hospital video',
+        description: 'Meet the assigned ambulance crew before arrival.',
       },
       {
         path: 'arrivals',

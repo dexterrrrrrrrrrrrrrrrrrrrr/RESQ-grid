@@ -574,6 +574,13 @@ describe.skipIf(process.env.RUN_DB_TESTS !== '1')(
       expect((await join(stranger)).ok).toBe(false);
       expect((await join(crew)).initiator).toBe(true);
       expect((await join(hospital)).ok).toBe(true);
+      const duplicateCrew = await socketFor('crew');
+      await new Promise<void>((resolve, reject) => {
+        duplicateCrew.once('connect', resolve);
+        duplicateCrew.once('connect_error', reject);
+      });
+      expect((await join(duplicateCrew)).ok).toBe(false);
+      duplicateCrew.disconnect();
       const signal = new Promise<{ type: string; payload: { sdp: string } }>(
         (resolve) => hospital.once('rtc:signal', resolve),
       );
@@ -605,6 +612,9 @@ describe.skipIf(process.env.RUN_DB_TESTS !== '1')(
           )
         ).ok,
       ).toBe(false);
+      const ended = new Promise<void>((resolve) =>
+        hospital.once('rtc:ended', () => resolve()),
+      );
       expect(
         (
           await new Promise<{ ok: boolean }>((resolve) =>
@@ -619,6 +629,8 @@ describe.skipIf(process.env.RUN_DB_TESTS !== '1')(
           })
         ).status,
       ).toBe('ENDED');
+      await ended;
+      expect((await join(hospital)).ok).toBe(false);
       crew.disconnect();
       hospital.disconnect();
       stranger.disconnect();
