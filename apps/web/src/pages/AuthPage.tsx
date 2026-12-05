@@ -26,7 +26,8 @@ export function AuthPage({ signup = false }: { signup?: boolean }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [show, setShow] = useState(false);
-  if (user) return <Navigate to={portalPath(user.role)} replace />;
+  if (user && !user.isAnonymous)
+    return <Navigate to={portalPath(user.role)} replace />;
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError('');
@@ -110,6 +111,16 @@ export function AuthPage({ signup = false }: { signup?: boolean }) {
               ? 'Create your citizen account to get started.'
               : 'Sign in to continue to your workspace.'}
           </p>
+          {user?.isAnonymous && (
+            <p className="input-note">
+              Your guest requests will move into a citizen account when you sign
+              up or sign in here. Signing into staff does not transfer citizen
+              history.
+            </p>
+          )}
+          <Link className="text-link" to="/sos">
+            Need help now? Open SOS without an account
+          </Link>
           <form onSubmit={submit} noValidate>
             {signup && (
               <label>

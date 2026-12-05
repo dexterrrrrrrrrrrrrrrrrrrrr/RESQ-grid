@@ -3,11 +3,20 @@ import { createHash } from 'node:crypto';
 const assets = readdirSync('apps/web/dist/assets').map(
   (file) => `/assets/${file}`,
 );
-const version = createHash('sha256')
-  .update(assets.join(','))
-  .digest('hex')
-  .slice(0, 16);
-const files = ['/', ...assets];
+const files = [
+  '/',
+  '/manifest.webmanifest',
+  '/icon-192.png',
+  '/icon-512.png',
+  '/apple-touch-icon.png',
+  ...assets,
+];
+const hash = createHash('sha256');
+for (const file of files)
+  hash.update(
+    readFileSync(`apps/web/dist${file === '/' ? '/index.html' : file}`),
+  );
+const version = hash.digest('hex').slice(0, 16);
 writeFileSync(
   'apps/web/dist/sw.js',
   `const CACHE='resq-static-${version}';const FILES=${JSON.stringify(files)};
