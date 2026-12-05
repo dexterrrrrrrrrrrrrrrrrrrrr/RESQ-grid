@@ -41,6 +41,13 @@ export const portals: Record<Role, PortalConfig> = {
     accent: 'teal',
     modules: [
       {
+        path: 'map',
+        label: 'Map & location',
+        icon: MapPinned,
+        title: 'Live maps',
+        description: 'Device GPS, address search and OpenStreetMap.',
+      },
+      {
         path: 'requests',
         label: 'My requests',
         icon: ClipboardList,
@@ -68,6 +75,13 @@ export const portals: Record<Role, PortalConfig> = {
     icon: Ambulance,
     accent: 'blue',
     modules: [
+      {
+        path: 'map',
+        label: 'Map & location',
+        icon: MapPinned,
+        title: 'Live maps',
+        description: 'Device GPS, address search and OpenStreetMap.',
+      },
       {
         path: 'assignments',
         label: 'Assignments',
@@ -97,6 +111,13 @@ export const portals: Record<Role, PortalConfig> = {
     accent: 'violet',
     modules: [
       {
+        path: 'map',
+        label: 'Map & location',
+        icon: MapPinned,
+        title: 'Live maps',
+        description: 'Device GPS, address search and OpenStreetMap.',
+      },
+      {
         path: 'arrivals',
         label: 'Incoming patients',
         icon: ClipboardList,
@@ -124,6 +145,13 @@ export const portals: Record<Role, PortalConfig> = {
     icon: Radio,
     accent: 'teal',
     modules: [
+      {
+        path: 'map',
+        label: 'Map & location',
+        icon: MapPinned,
+        title: 'Live maps',
+        description: 'Device GPS, address search and OpenStreetMap.',
+      },
       {
         path: 'incidents',
         label: 'Incidents',

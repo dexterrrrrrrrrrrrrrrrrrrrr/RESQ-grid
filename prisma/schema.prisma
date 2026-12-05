@@ -25,6 +25,7 @@ model User {
   id            String                   @id
   name          String
   email         String                   @unique
+  synthetic     Boolean                  @default(false)
   emailVerified Boolean                  @default(false)
   image         String?
   role          Role                     @default(CITIZEN)
@@ -124,7 +125,8 @@ model Hospital {
   longitude   Float
   staffUserId String
   staff       User               @relation(fields: [staffUserId], references: [id], onDelete: Restrict)
-  synthetic   Boolean            @default(true)
+  synthetic   Boolean            @default(false)
+  specialties String[]           @default(["GENERAL"])
   resources   HospitalResource[]
 
   @@index([staffUserId])
@@ -135,6 +137,7 @@ model HospitalResource {
   hospitalId   String
   hospital     Hospital              @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
   type         String                @default("GENERAL_BED")
+  updatedAt    DateTime              @updatedAt
   total        Int
   available    Int
   reserved     Int                   @default(0)
@@ -150,9 +153,12 @@ model Ambulance {
   status      AmbulanceStatus       @default(AVAILABLE)
   latitude    Float
   longitude   Float
+  locationAt  DateTime?
+  accuracy    Float?
+  sharing     Boolean               @default(false)
   crewId      String?               @unique
   crew        User?                 @relation(fields: [crewId], references: [id], onDelete: Restrict)
-  synthetic   Boolean               @default(true)
+  synthetic   Boolean               @default(false)
   assignments AmbulanceAssignment[]
 
   @@index([status])
@@ -163,6 +169,9 @@ model EmergencyIncident {
   requestKey  String                   @unique
   patientId   String
   patient     Patient                  @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  priority    Int                      @default(1)
+  requirement String                   @default("GENERAL")
+  decision    String?
   description String
   location    String
   latitude    Float

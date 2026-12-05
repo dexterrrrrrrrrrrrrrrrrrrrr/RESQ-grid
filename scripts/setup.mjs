@@ -36,6 +36,13 @@ if (!/^BETTER_AUTH_SECRET=.+$/m.test(readFileSync('.env', 'utf8'))) {
   );
   console.log('Created private authentication signing secret.');
 }
+if (!/^INTELLIGENCE_TOKEN=.+$/m.test(readFileSync('.env', 'utf8'))) {
+  appendFileSync(
+    '.env',
+    `\nINTELLIGENCE_TOKEN=${randomBytes(48).toString('hex')}\n`,
+    { mode: 0o600 },
+  );
+}
 if (!existsSync('.venv/bin/python')) {
   const candidates = [
     process.env.RESQ_PYTHON,
