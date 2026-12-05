@@ -23,3 +23,7 @@ The API client now labels lost responses as **delivery unconfirmed**, rather tha
 ## Limits
 
 This verifies a simulated per-tab outage on this Mac, not a physical iPhone journey, mobile-network transition or restrictive-network video relay. Existing video/phone limits still apply. The connection card reports retrieval success, not guaranteed clinical availability or emergency delivery. Background tabs and browser suspension can delay timers; returning to the page starts another refresh. Messages, report analysis and hospital-care editing have their own controls and errors; this change does not promise native background GPS or offline video.
+
+## Same-session refresh correction
+
+A later real browser permission check exposed that refreshing the session object on focus could restart the response hook and temporarily set its loading state, unmounting an active consultation panel. The hook now keys its lifetime to account/role identity and reads the latest profile through a ref for optional offline persistence. A same-account session refresh no longer restarts the response workspace. A focused regression verifies that the snapshot and mounted state remain available and the socket is not disconnected. Account or role changes still trigger cleanup and scoped loading.
