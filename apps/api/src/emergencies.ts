@@ -1,3 +1,4 @@
+import { createSosAssistantRouter } from './sos-assistant.js';
 import express from 'express';
 import { createLiveRouter } from './live.js';
 import { fromNodeHeaders } from 'better-auth/node';
@@ -143,11 +144,13 @@ export function createEmergencyRouter(
   auth: Auth,
   publish: (id: string) => Promise<void>,
   includeSynthetic = false,
+  publishNetwork: () => Promise<void> = async () => {},
 ) {
   const router = express.Router();
   router.use(
     [
       '/incidents',
+      '/sos',
       '/network',
       '/maps',
       '/dispatch',
@@ -181,6 +184,21 @@ export function createEmergencyRouter(
       }
     },
   );
+  router.use((req, res, next) => {
+    if (
+      req.method === 'POST' &&
+      /^\/(network\/(vehicle|hospital)|telemetry(\/stop)?|hospital\/(resources\/[^/]+\/capacity|patients\/[^/]+\/discharge))$/.test(
+        req.path,
+      )
+    ) {
+      res.once('finish', () => {
+        if (res.statusCode >= 200 && res.statusCode < 300)
+          void publishNetwork().catch(() => {});
+      });
+    }
+    next();
+  });
+  router.use(createSosAssistantRouter());
   router.get('/incidents', async (_req, res) => {
     const user: PublicUser = res.locals.user;
     const where: Prisma.EmergencyIncidentWhereInput =

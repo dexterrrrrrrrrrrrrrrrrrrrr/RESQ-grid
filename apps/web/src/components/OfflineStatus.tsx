@@ -60,7 +60,22 @@ export function OfflineStatus() {
         );
     };
     const network = (e: Event) => setOnline((e as CustomEvent<boolean>).detail);
-    const connected = () => setOnline(true);
+    let active = true;
+    const probe = async () => {
+      try {
+        const response = await fetch('/api/ready', {
+          cache: 'no-store',
+          signal: AbortSignal.timeout(3000),
+        });
+        const data = await response.json();
+        if (active) setOnline(response.ok && data.status === 'ready');
+      } catch {
+        if (active) setOnline(false);
+      }
+    };
+    const connected = () => void probe();
+    void probe();
+    const heartbeat = setInterval(() => void probe(), 15000);
     const disconnected = () => setOnline(false);
     load();
     window.addEventListener('resq-outbox', load);
@@ -68,6 +83,8 @@ export function OfflineStatus() {
     window.addEventListener('online', connected);
     window.addEventListener('offline', disconnected);
     return () => {
+      active = false;
+      clearInterval(heartbeat);
       window.removeEventListener('resq-outbox', load);
       window.removeEventListener('resq-network', network);
       window.removeEventListener('online', connected);
