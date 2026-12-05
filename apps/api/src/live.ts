@@ -1,3 +1,4 @@
+import { createHospitalRouter } from './hospital.js';
 import { createConsultationRouter } from './consultations.js';
 import { createPlanningRouter } from './planning.js';
 import express from 'express';
@@ -389,12 +390,27 @@ export function createLiveRouter(
         400,
         'Choose urgency 1–3 and a hospital capability.',
       );
-    const updated = await db.emergencyIncident.updateMany({
-      where: { id: req.params.id, status: 'REQUESTED' },
-      data: parsed.data,
+    await serial(db, async (tx) => {
+      const incident = await tx.emergencyIncident.findUnique({
+        where: { id: req.params.id },
+      });
+      if (!incident || incident.status !== 'REQUESTED')
+        throw new WorkflowError(
+          409,
+          'Only unassigned requests can be changed.',
+        );
+      await tx.emergencyIncident.update({
+        where: { id: incident.id },
+        data: parsed.data,
+      });
+      await record(
+        tx,
+        incident.id,
+        user(res).id,
+        incident.status,
+        `Coordinator set urgency ${parsed.data.priority} and ${parsed.data.requirement} capability`,
+      );
     });
-    if (!updated.count)
-      throw new WorkflowError(409, 'Only unassigned requests can be changed.');
     res.json({ updated: true });
     await publish(req.params.id);
   });
@@ -450,6 +466,7 @@ export function createLiveRouter(
     if (!parsed.success) throw new WorkflowError(400, 'Invalid coordinates.');
     res.json(parsed.data);
   });
+  router.use(createHospitalRouter(db, publish));
   router.use(createConsultationRouter(db, publish));
   router.use(createPlanningRouter(db, includeSynthetic));
   return router;

@@ -1,3 +1,5 @@
+import { CrewHandover } from './HospitalWorkspace';
+import { RequirementEditor } from '../components/RequirementEditor';
 import { submitDurable } from '../lib/offline';
 import { ConsultationPanel } from '../components/ConsultationPanel';
 import { LocationPicker } from '../components/LocationPicker';
@@ -59,6 +61,14 @@ export function CareWorkspace({ section = 'overview' }: { section?: string }) {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [actionError, setActionError] = useState('');
+  useEffect(() => {
+    const delivered = () => {
+      setNotice('A saved update was delivered to the response network.');
+      void refresh();
+    };
+    window.addEventListener('resq-delivered', delivered);
+    return () => window.removeEventListener('resq-delivered', delivered);
+  }, [refresh]);
   if (!user) return null;
   const config = portals[user.role];
   const active = incidents.filter((i) => !terminal(i.status));
@@ -327,6 +337,18 @@ export function CareWorkspace({ section = 'overview' }: { section?: string }) {
                   </div>
                 </div>
                 <IncidentRoute incident={detail} />
+                {user.role === 'COMMAND' && detail.status === 'REQUESTED' && (
+                  <RequirementEditor
+                    key={detail.id}
+                    incident={detail}
+                    refresh={refresh}
+                  />
+                )}
+                {user.role === 'AMBULANCE' &&
+                  detail.ambulance &&
+                  !terminal(detail.status) && (
+                    <CrewHandover key={detail.id} incident={detail} />
+                  )}
                 {detail.decision && (
                   <p className="dispatch-explanation">{detail.decision}</p>
                 )}
