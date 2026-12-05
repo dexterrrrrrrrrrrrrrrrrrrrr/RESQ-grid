@@ -1,3 +1,4 @@
+import { CareWorkspace } from './CareWorkspace';
 import { useEffect, useState, type FormEvent } from 'react';
 import {
   Link,
@@ -16,10 +17,6 @@ import {
   ShieldCheck,
   LockKeyhole,
   CircleCheck,
-  Radio,
-  Plus,
-  UserRound,
-  ClipboardList,
 } from 'lucide-react';
 import {
   NameSchema,
@@ -132,9 +129,7 @@ export function PortalLayout() {
             >
               <item.icon size={19} />
               <span>{item.label}</span>
-              {config.modules.some((m) => m.path === item.path) && (
-                <small>Soon</small>
-              )}
+              {item.path === 'records' && <small>Soon</small>}
             </NavLink>
           ))}
         </nav>
@@ -226,119 +221,7 @@ export function PortalLayout() {
   );
 }
 export function Overview() {
-  const { user } = useSession();
-  if (!user) return null;
-  const config = portals[user.role];
-  return (
-    <>
-      <div className="page-heading">
-        <div>
-          <span className="eyebrow">{config.short.toUpperCase()}</span>
-          <h1>
-            Hello, {user.name.split(' ')[0]}
-            <span className="greeting-dot">.</span>
-          </h1>
-          <p>Welcome to your {config.label.toLowerCase()} workspace.</p>
-        </div>
-        <span className="account-ready">
-          <CircleCheck size={16} /> Account connected
-        </span>
-      </div>
-      <section className="workspace-hero">
-        <div>
-          <span className="eyebrow">YOUR PART IN THE NETWORK</span>
-          <h2>{config.title}</h2>
-          <p>{config.description}</p>
-          <Link
-            className="button hero-button"
-            to={`${portalPath(user.role)}/account`}
-          >
-            Manage my account
-          </Link>
-        </div>
-        <div className="workspace-hero-art" aria-hidden="true">
-          <div className="hero-ring" />
-          <config.icon size={76} strokeWidth={1.1} />
-          <Plus className="float-plus" size={24} />
-          <Radio className="float-radio" size={24} />
-        </div>
-      </section>
-      <div className="overview-grid">
-        <section className="workspace-card response-card">
-          <div className="card-heading">
-            <h2>
-              {user.role === 'CITIZEN'
-                ? 'Your requests'
-                : user.role === 'AMBULANCE'
-                  ? 'Your assignments'
-                  : user.role === 'HOSPITAL'
-                    ? 'Incoming patients'
-                    : 'Incident overview'}
-            </h2>
-            <span className="soon-badge">Coming soon</span>
-          </div>
-          <div className="empty-state">
-            <span className="empty-icon">
-              <ClipboardList size={32} strokeWidth={1.5} />
-            </span>
-            <h3>
-              {user.role === 'CITIZEN'
-                ? 'Your response journey starts here'
-                : 'Your coordination view is getting ready'}
-            </h3>
-            <p>{config.modules[0].description}</p>
-            <Link
-              className="subtle-link"
-              to={`${portalPath(user.role)}/${config.modules[0].path}`}
-            >
-              View {config.modules[0].label.toLowerCase()}
-            </Link>
-          </div>
-        </section>
-        <section className="workspace-card account-summary">
-          <div className="card-heading">
-            <h2>Your account</h2>
-            <UserRound size={20} />
-          </div>
-          <div className="account-summary-person">
-            <span className="profile-avatar">
-              {user.name.slice(0, 1).toUpperCase()}
-            </span>
-            <h3>{user.name}</h3>
-            <p>{user.email}</p>
-            <span className="role-chip">{config.label}</span>
-          </div>
-          <div className="security-summary">
-            <ShieldCheck size={20} />
-            <div>
-              <strong>Role-protected access</strong>
-              <p>Your workspace is linked to your account.</p>
-            </div>
-          </div>
-          <Link
-            className="button secondary full-width"
-            to={`${portalPath(user.role)}/account`}
-          >
-            View my account
-          </Link>
-        </section>
-      </div>
-      <section className="workspace-card connected-strip">
-        <div className="strip-icons">
-          {Object.values(portals).map((p) => (
-            <p.icon key={p.slug} size={21} />
-          ))}
-        </div>
-        <div>
-          <h3>Care takes a connected team.</h3>
-          <p>
-            Citizens, ambulance crews, hospitals, and command teams. One shared
-            purpose.
-          </p>
-        </div>
-      </section>
-    </>
-  );
+  return <CareWorkspace />;
 }
 export function ModulePage() {
   const { user } = useSession();
@@ -349,6 +232,7 @@ export function ModulePage() {
     location.pathname.endsWith(`/${m.path}`),
   );
   if (!module) return <NotFound />;
+  if (module.path !== 'records') return <CareWorkspace section={module.path} />;
   return (
     <>
       <div className="page-heading">
