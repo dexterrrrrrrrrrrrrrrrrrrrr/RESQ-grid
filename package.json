@@ -35,7 +35,9 @@
     "preview:product": "RESQ_PREVIEW=1 node scripts/dev.mjs",
     "verify:voice": "tsx scripts/verify-voice.ts",
     "verify:sync": "tsx scripts/verify-sync.ts",
-    "verify:app": "tsx scripts/verify-emergency-app.ts"
+    "verify:app": "tsx scripts/verify-emergency-app.ts",
+    "phone:check": "node scripts/phone-check.mjs",
+    "phone:preview": "node scripts/phone-preview.mjs"
   },
   "dependencies": {
     "dotenv": "^16.5.0"
