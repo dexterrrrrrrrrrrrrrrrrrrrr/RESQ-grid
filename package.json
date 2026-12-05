@@ -25,7 +25,10 @@
     "db:check": "tsx scripts/db-check.ts",
     "verify:live": "node scripts/verify-live.mjs",
     "demo:accounts": "tsx scripts/demo-accounts.ts",
-    "test:auth": "RUN_DB_TESTS=1 vitest run tests/auth.integration.test.ts"
+    "test:auth": "RUN_DB_TESTS=1 vitest run tests/auth.integration.test.ts",
+    "demo:seed": "npm run demo:accounts && tsx scripts/seed-network.ts",
+    "test:workflow": "RUN_DB_TESTS=1 vitest run tests/workflow.integration.test.ts",
+    "verify:journey": "tsx scripts/verify-journey.ts"
   },
   "dependencies": {
     "dotenv": "^16.5.0"

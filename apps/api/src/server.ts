@@ -2,6 +2,8 @@ import 'dotenv/config';
 import { createDatabase } from './database.js';
 import { HealthSchema, PortSchema } from '@resq/shared';
 import { z } from 'zod';
+import { createEmergencyRouter } from './emergencies.js';
+import { attachRealtime } from './realtime.js';
 import { createAuth } from './auth.js';
 import { createApp } from './app.js';
 const config = z
@@ -24,6 +26,12 @@ if (!config.success) {
 }
 const env = config.data;
 const prisma = createDatabase();
+const auth = createAuth(prisma, env.BETTER_AUTH_SECRET, env.WEB_ORIGIN);
+const updates = {
+  publish: async (_id: string) => {
+    void _id;
+  },
+};
 const app = createApp(
   {
     checkDatabase: async () => {
@@ -41,11 +49,14 @@ const app = createApp(
     },
   },
   env.WEB_ORIGIN,
-  createAuth(prisma, env.BETTER_AUTH_SECRET, env.WEB_ORIGIN),
+  auth,
+  createEmergencyRouter(prisma, auth, (id) => updates.publish(id)),
 );
 const server = app.listen(env.API_PORT, '127.0.0.1', () =>
   console.log(`API listening on http://localhost:${env.API_PORT}`),
 );
+const realtime = attachRealtime(server, auth, prisma, env.WEB_ORIGIN);
+updates.publish = realtime.publish;
 server.on('error', () => {
   console.error('API could not bind its localhost port.');
   process.exit(1);
@@ -56,9 +67,11 @@ const shutdown = () => {
   closing = true;
   const deadline = setTimeout(() => process.exit(1), 5000);
   deadline.unref();
-  server.close(() => {
-    void prisma.$disconnect().then(() => process.exit(0));
-  });
+  realtime.io.disconnectSockets(true);
+  void realtime.io
+    .close()
+    .then(() => prisma.$disconnect())
+    .then(() => process.exit(0));
 };
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
