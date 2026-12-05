@@ -236,3 +236,13 @@ model AuditEvent {
 
   @@index([incidentId, createdAt])
 }
+
+model PlanningRun {
+  id        String   @id @default(uuid())
+  actorId   String
+  name      String
+  data      Json
+  createdAt DateTime @default(now())
+
+  @@index([actorId, createdAt])
+}
