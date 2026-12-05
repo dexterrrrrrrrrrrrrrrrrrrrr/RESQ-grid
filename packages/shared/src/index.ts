@@ -71,8 +71,30 @@ export const EmergencyStatusSchema = z.enum([
   'CANCELLED',
 ]);
 export type EmergencyStatus = z.infer<typeof EmergencyStatusSchema>;
+export const SosLanguageSchema = z.enum(['en-IN', 'hi-IN', 'kn-IN']);
+export type SosLanguage = z.infer<typeof SosLanguageSchema>;
+export const SosLanguages: Record<SosLanguage, string> = {
+  'en-IN': 'English',
+  'hi-IN': 'हिन्दी · Hindi',
+  'kn-IN': 'ಕನ್ನಡ · Kannada',
+};
+export const TranslateSosSchema = z.object({
+  text: z.string().trim().min(5).max(500),
+  language: z.enum(['hi-IN', 'kn-IN']),
+});
+export const SosTranslationSchema = z.object({
+  english: z.string().trim().min(5).max(1000),
+});
 export const CreateIncidentSchema = z.object({
   requestKey: z.string().uuid(),
+  sourceLanguage: SosLanguageSchema.default('en-IN'),
+  englishTranslation: z
+    .string()
+    .trim()
+    .min(5)
+    .max(1000)
+    .nullable()
+    .default(null),
   description: z
     .string()
     .trim()
@@ -89,6 +111,8 @@ export const CreateIncidentSchema = z.object({
 export const IncidentSchema = z.object({
   id: z.string(),
   description: z.string(),
+  sourceLanguage: SosLanguageSchema.default('en-IN'),
+  englishTranslation: z.string().nullable().default(null),
   location: z.string(),
   latitude: z.number(),
   longitude: z.number(),
@@ -401,3 +425,36 @@ export const ReportListSchema = z.array(
     createdAt: z.string().datetime(),
   }),
 );
+
+export const TrackingLinkInputSchema = z.object({
+  shareLocation: z.boolean().default(false),
+  hours: z.union([z.literal(1), z.literal(6), z.literal(24)]).default(1),
+});
+export const TrackingLinkSchema = z.object({
+  shareLocation: z.boolean().default(false),
+  id: z.string().uuid(),
+  expiresAt: z.string().datetime(),
+  createdAt: z.string().datetime(),
+  revokedAt: z.string().datetime().nullable(),
+});
+const SharedLocationSchema = z.object({
+  latitude: z.number().min(-90).max(90),
+  longitude: z.number().min(-180).max(180),
+});
+export const SharedTrackingSchema = z.object({
+  location: SharedLocationSchema.nullable().default(null),
+  ambulanceLocation: SharedLocationSchema.extend({
+    updatedAt: z.string().datetime(),
+    accuracy: z.number().nullable(),
+  })
+    .nullable()
+    .default(null),
+  status: EmergencyStatusSchema,
+  updatedAt: z.string().datetime(),
+  checkedAt: z.string().datetime(),
+  expiresAt: z.string().datetime(),
+  hospital: z.string().nullable(),
+  timeline: z.array(
+    z.object({ status: EmergencyStatusSchema, at: z.string().datetime() }),
+  ),
+});

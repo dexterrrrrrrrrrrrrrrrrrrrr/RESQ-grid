@@ -41,7 +41,9 @@
     "phone:lan:prepare": "node scripts/phone-lan-prepare.mjs",
     "phone:lan:start": "node scripts/phone-lan-start.mjs",
     "report:assets": "node scripts/report-assets.mjs",
-    "verify:reports": "tsx scripts/verify-reports.ts"
+    "verify:reports": "tsx scripts/verify-reports.ts",
+    "verify:trusted-sos": "tsx scripts/verify-trusted-sos.ts",
+    "ai:setup:translation": "node scripts/ai-setup.mjs translation"
   },
   "dependencies": {
     "dotenv": "^16.5.0"
