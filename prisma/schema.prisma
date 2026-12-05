@@ -366,6 +366,7 @@ model MessageAcknowledgement {
 }
 
 model TrackingLink {
+  shareLocation Boolean @default(false)
   id String @id @default(uuid())
   incidentId String
   incident EmergencyIncident @relation(fields:[incidentId], references:[id], onDelete:Cascade)
