@@ -457,6 +457,87 @@ describe.skipIf(process.env.RUN_DB_TESTS !== '1')(
         before.occupied,
       ]);
     });
+    it('restricts real consultation signaling to assigned crew and hospital sessions', async () => {
+      const id = await create();
+      expect((await post('command', `/incidents/${id}/assign`)).status).toBe(
+        200,
+      );
+      expect((await post('citizen', `/incidents/${id}/call`)).status).toBe(403);
+      const call = await post('crew', `/incidents/${id}/call`);
+      expect(call.status).toBe(200);
+      expect((await post('hospital', `/incidents/${id}/call`)).body.id).toBe(
+        call.body.id,
+      );
+      const crew = await socketFor('crew'),
+        hospital = await socketFor('hospital'),
+        stranger = await socketFor('other');
+      await Promise.all(
+        [crew, hospital, stranger].map((s) =>
+          s.connected
+            ? Promise.resolve()
+            : new Promise<void>((resolve, reject) => {
+                s.once('connect', resolve);
+                s.once('connect_error', reject);
+              }),
+        ),
+      );
+      const join = (s: Socket) =>
+        new Promise<{ ok: boolean; initiator?: boolean }>((resolve) =>
+          s.emit('rtc:join', { callId: call.body.id }, resolve),
+        );
+      expect((await join(stranger)).ok).toBe(false);
+      expect((await join(crew)).initiator).toBe(true);
+      expect((await join(hospital)).ok).toBe(true);
+      const signal = new Promise<{ type: string; payload: { sdp: string } }>(
+        (resolve) => hospital.once('rtc:signal', resolve),
+      );
+      const ack = await new Promise<{ ok: boolean }>((resolve) =>
+        crew.emit(
+          'rtc:signal',
+          {
+            callId: call.body.id,
+            type: 'offer',
+            payload: { type: 'offer', sdp: 'test-signaling-only' },
+          },
+          resolve,
+        ),
+      );
+      expect(ack.ok).toBe(true);
+      expect((await signal).payload.sdp).toBe('test-signaling-only');
+      expect(
+        (
+          await new Promise<{ ok: boolean }>((resolve) =>
+            stranger.emit(
+              'rtc:signal',
+              {
+                callId: call.body.id,
+                type: 'offer',
+                payload: { type: 'offer', sdp: 'unauthorized' },
+              },
+              resolve,
+            ),
+          )
+        ).ok,
+      ).toBe(false);
+      expect(
+        (
+          await new Promise<{ ok: boolean }>((resolve) =>
+            crew.emit('rtc:end', {}, resolve),
+          )
+        ).ok,
+      ).toBe(true);
+      expect(
+        (
+          await db.consultation.findUniqueOrThrow({
+            where: { id: call.body.id },
+          })
+        ).status,
+      ).toBe('ENDED');
+      crew.disconnect();
+      hospital.disconnect();
+      stranger.disconnect();
+      await finish(id);
+    }, 15000);
     async function socketFor(who?: string) {
       const socket = connect(address, {
         transports: ['websocket'],
