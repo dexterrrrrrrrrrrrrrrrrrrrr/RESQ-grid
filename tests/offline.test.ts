@@ -1,7 +1,9 @@
+// @vitest-environment jsdom
 import 'fake-indexeddb/auto';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import {
+  clearOffline,
   offlineDb,
   queueOperation,
   readSnapshot,
@@ -74,7 +76,62 @@ describe('Durable offline isolation', () => {
   });
   it('isolates saved snapshots by authenticated account', async () => {
     await saveSnapshot(user, [], { hospitals: [], ambulances: [] });
-    expect((await readSnapshot(user.id))?.incidents).toEqual([]);
-    expect(await readSnapshot('different-user')).toBeNull();
+    expect((await readSnapshot(user.id, user.role))?.incidents).toEqual([]);
+    expect(await readSnapshot('different-user', user.role)).toBeNull();
   });
+});
+
+it('refuses an older snapshot from a different role and invalidates offline access after a role change', async () => {
+  await saveSnapshot(user, [], { hospitals: [], ambulances: [] });
+  expect(await readSnapshot(user.id, 'COMMAND')).toBeNull();
+  await saveSnapshot({ ...user, role: 'COMMAND' }, [], {
+    hospitals: [],
+    ambulances: [],
+  });
+  expect(await offlineDb.settings.get(user.id)).toBeUndefined();
+  expect(await offlineDb.snapshots.get(user.id)).toBeUndefined();
+});
+it('does not restore an opted-out account while saving a snapshot', async () => {
+  await offlineDb.settings.delete(user.id);
+  await saveSnapshot(user, [], { hospitals: [], ambulances: [] });
+  expect(await offlineDb.settings.get(user.id)).toBeUndefined();
+  expect(await offlineDb.snapshots.get(user.id)).toBeUndefined();
+});
+
+it('clears queued requests with the old role and leaves another account intact', async () => {
+  await queueOperation(user.id, '/incidents', {
+    requestKey: randomUUID(),
+    description: 'Synthetic role change check',
+    location: 'Test fixture',
+    latitude: 1,
+    longitude: 1,
+  });
+  await offlineDb.settings.put({
+    id: 'other-account',
+    profile: { ...user, id: 'other-account' },
+    expires: Date.now() + 86400000,
+  });
+  await saveSnapshot({ ...user, role: 'COMMAND' }, [], {
+    hospitals: [],
+    ambulances: [],
+  });
+  expect(await offlineDb.outbox.where('ownerId').equals(user.id).count()).toBe(
+    0,
+  );
+  expect(await offlineDb.settings.get('other-account')).toBeDefined();
+});
+it('does not resurrect a pending request when opt-out overlaps its write', async () => {
+  const body = {
+    requestKey: randomUUID(),
+    description: 'Synthetic overlap check',
+    location: 'Test fixture',
+    latitude: 1,
+    longitude: 1,
+  };
+  await Promise.allSettled([
+    queueOperation(user.id, '/incidents', body),
+    clearOffline(user.id),
+  ]);
+  expect(await offlineDb.outbox.count()).toBe(0);
+  expect(await offlineDb.settings.get(user.id)).toBeUndefined();
 });
