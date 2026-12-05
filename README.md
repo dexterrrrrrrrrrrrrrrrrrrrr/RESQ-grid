@@ -116,3 +116,5 @@ Assigned teams can open **Video consultation** from either staff workspace. See 
 ### Response messages
 
 Each authorized request now includes a persistent citizen/command/assigned-team conversation, with explicit send confirmation, live updates, safe duplicate retries and older-message pagination. Closed responses are read-only. No external messaging provider is used. See [request messaging and actual verification](docs/REQUEST_MESSAGES.md).
+
+Private one-phone-and-Mac testing can be prepared without opening network access. See [private phone testing](docs/PRIVATE_PHONE_TESTING.md). Crew sharing now survives navigation within the workspace, and live care updates preserve unfinished handover drafts; see [GPS and care synchronization](docs/CREW_GPS_AND_CARE_SYNC.md).
