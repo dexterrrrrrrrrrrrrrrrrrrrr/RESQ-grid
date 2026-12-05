@@ -112,6 +112,13 @@ export function PortalLayout() {
   const config = portals[role];
   async function logout() {
     if (
+      user?.isAnonymous &&
+      !window.confirm(
+        'Signing out removes access to your guest requests on this device. Save them to a citizen account first if you need to keep access. Sign out anyway?',
+      )
+    )
+      return;
+    if (
       user &&
       (await offlineDb.outbox.where('ownerId').equals(user.id).count()) > 0 &&
       !window.confirm(
@@ -303,6 +310,23 @@ export function AccountPage() {
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   if (!user) return null;
+  if (user.isAnonymous)
+    return (
+      <section className="workspace-card settings-card">
+        <h1>Your guest access</h1>
+        <p>
+          No email or password was needed for your SOS. This private browser
+          session lasts up to 24 hours. Clearing cookies or signing out removes
+          your access.
+        </p>
+        <Link className="button primary" to="/signup">
+          Save my requests with a citizen account
+        </Link>
+        <Link className="text-link" to="/sos">
+          Return to SOS
+        </Link>
+      </section>
+    );
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setNotice('');
