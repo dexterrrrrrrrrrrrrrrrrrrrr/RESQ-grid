@@ -281,7 +281,7 @@ export function createEmergencyRouter(
   router.use((req, res, next) => {
     if (
       req.method === 'POST' &&
-      /^\/(network\/(vehicle|hospital)|telemetry(\/stop)?|hospital\/(resources\/[^/]+\/capacity|patients\/[^/]+\/discharge))$/.test(
+      /^\/(network\/(vehicle|hospital)|telemetry(\/stop)?|hospital\/(doctors|resources\/[^/]+\/capacity|patients\/[^/]+\/discharge))$/.test(
         req.path,
       )
     ) {
