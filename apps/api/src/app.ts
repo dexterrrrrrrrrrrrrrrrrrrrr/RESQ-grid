@@ -13,6 +13,7 @@ export function createApp(
   deps: Dependencies,
   webOrigin = 'http://localhost:5173',
   auth?: Auth,
+  workflow?: express.Router,
 ) {
   const app = express();
   app.disable('x-powered-by');
@@ -73,6 +74,7 @@ export function createApp(
     });
   }
   app.use(express.json({ limit: '16kb' }));
+  if (workflow) app.use(workflow);
   app.get('/health', (_req, res) => {
     res.json(HealthSchema.parse({ service: 'api', status: 'ok', phase: 0 }));
   });
