@@ -1,0 +1,6 @@
+ALTER TYPE "ReservationStatus" ADD VALUE 'DISCHARGED';
+CREATE TABLE "Doctor" ("id" TEXT PRIMARY KEY, "hospitalId" TEXT NOT NULL REFERENCES "Hospital"("id") ON DELETE CASCADE, "name" TEXT NOT NULL, "specialty" TEXT NOT NULL, "active" BOOLEAN NOT NULL DEFAULT true);
+CREATE TABLE "CareRecord" ("id" TEXT PRIMARY KEY, "incidentId" TEXT NOT NULL UNIQUE REFERENCES "EmergencyIncident"("id") ON DELETE CASCADE, "doctorId" TEXT REFERENCES "Doctor"("id") ON DELETE SET NULL, "handover" TEXT NOT NULL DEFAULT '', "admittedAt" TIMESTAMP(3), "dischargedAt" TIMESTAMP(3), "updatedAt" TIMESTAMP(3) NOT NULL);
+INSERT INTO "CareRecord" ("id","incidentId","admittedAt","updatedAt") SELECT r."id",r."incidentId",i."updatedAt",i."updatedAt" FROM "HospitalReservation" r JOIN "EmergencyIncident" i ON i."id"=r."incidentId" WHERE r."status"='ADMITTED';
+CREATE TABLE "AccessInvite" ("id" TEXT PRIMARY KEY, "tokenHash" TEXT UNIQUE NOT NULL, "email" TEXT NOT NULL, "role" "Role" NOT NULL, "createdBy" TEXT NOT NULL, "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP, "expiresAt" TIMESTAMP(3) NOT NULL, "usedAt" TIMESTAMP(3), CONSTRAINT "invite_staff_roles" CHECK ("role" IN ('AMBULANCE','HOSPITAL')));
+CREATE INDEX "AccessInvite_createdBy_createdAt_idx" ON "AccessInvite"("createdBy","createdAt");
