@@ -26,7 +26,7 @@ describe.skipIf(process.env.RUN_DB_TESTS !== '1')(
       { checkDatabase: async () => {}, checkIntelligence: async () => {} },
       origin,
       auth,
-      createEmergencyRouter(db, auth, (id) => events.publish(id)),
+      createEmergencyRouter(db, auth, (id) => events.publish(id), true),
     );
     const server = createServer(app);
     const realtime = attachRealtime(server, auth, db, origin);
@@ -363,6 +363,60 @@ describe.skipIf(process.env.RUN_DB_TESTS !== '1')(
       expect(socket.connected).toBe(true);
       socket.disconnect();
     }, 10000);
+    it('live dispatch rejects missing GPS and accepts only current owner telemetry', async () => {
+      const realApp = createApp(
+        { checkDatabase: async () => {}, checkIntelligence: async () => {} },
+        origin,
+        auth,
+        createEmergencyRouter(db, auth, (id) => events.publish(id)),
+      );
+      const id = await create();
+      const assign = () =>
+        request(realApp)
+          .post(`/incidents/${id}/assign`)
+          .set('Origin', origin)
+          .set('Cookie', users.command.cookie)
+          .send({});
+      expect((await assign()).status).toBe(409);
+      const gps = {
+        latitude: 48.8566,
+        longitude: 2.3522,
+        accuracy: 15,
+        timestamp: new Date().toISOString(),
+      };
+      expect((await post('citizen', '/telemetry', gps)).status).toBe(403);
+      expect(
+        (
+          await post('crew', '/telemetry', {
+            ...gps,
+            timestamp: new Date(Date.now() - 120000).toISOString(),
+          })
+        ).status,
+      ).toBe(400);
+      expect((await post('crew', '/telemetry', gps)).status).toBe(200);
+      expect((await post('crew', '/telemetry', gps)).status).toBe(409);
+      const preview = await request(realApp)
+        .post('/dispatch/preview')
+        .set('Origin', origin)
+        .set('Cookie', users.command.cookie)
+        .send({});
+      expect(preview.status, JSON.stringify(preview.body)).toBe(200);
+      expect(
+        preview.body.assignments.some(
+          (a: { incidentId: string }) => a.incidentId === id,
+        ),
+      ).toBe(true);
+      const commit = () =>
+        request(realApp)
+          .post('/dispatch/commit')
+          .set('Origin', origin)
+          .set('Cookie', users.command.cookie)
+          .send({ token: preview.body.token });
+      expect((await commit()).status).toBe(200);
+      expect((await commit()).status).toBe(409);
+      await finish(id);
+      expect((await post('crew', '/telemetry/stop')).status).toBe(200);
+    });
     async function socketFor(who?: string) {
       const socket = connect(address, {
         transports: ['websocket'],
