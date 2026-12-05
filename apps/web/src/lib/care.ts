@@ -36,7 +36,7 @@ export function useCare() {
   const [storageWarning, setStorageWarning] = useState('');
   const [connected, setConnected] = useState(false);
   const refresh = useCallback((): Promise<void> => {
-    if (!userId) return Promise.resolve();
+    if (!userId || !role) return Promise.resolve();
     // Keep a running read alive. Coalesce a burst of changes into one follow-up.
     if (currentRequest.current) {
       currentRequest.current.again = true;
@@ -91,7 +91,7 @@ export function useCare() {
               err instanceof NetworkError ||
               (err instanceof HttpError && err.status >= 500)
             ) {
-              const cached = await readSnapshot(userId).catch(() => null);
+              const cached = await readSnapshot(userId, role).catch(() => null);
               if (job.controller.signal.aborted) return;
               if (cached)
                 setSnapshot((current) =>
