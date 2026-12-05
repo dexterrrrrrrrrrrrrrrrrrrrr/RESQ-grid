@@ -274,3 +274,39 @@ export const HospitalCareSchema = z.object({
     }),
   ),
 });
+
+export const CoverageInputSchema = z.object({
+  responseMinutes: z.number().int().min(5).max(30).default(10),
+});
+export const CoverageResultSchema = z.object({
+  calculated: z.boolean(),
+  generatedAt: z.string().datetime(),
+  sampleSize: z.number().int(),
+  crewCount: z.number().int(),
+  postCount: z.number().int(),
+  responseMinutes: z.number(),
+  baselinePercent: z.number(),
+  proposedPercent: z.number(),
+  warnings: z.array(z.string()),
+  moves: z.array(
+    z.object({
+      ambulanceId: z.string(),
+      label: z.string(),
+      hospitalId: z.string(),
+      hospital: z.string(),
+      latitude: z.number(),
+      longitude: z.number(),
+      travelMinutes: z.number(),
+    }),
+  ),
+});
+export const HandoverCodeSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .regex(/^(?:RESQ-HANDOVER:)?[A-Za-z0-9_-]{32}$/),
+});
+export const HandoverIssuedSchema = z.object({
+  code: z.string(),
+  expiresAt: z.string().datetime(),
+});
