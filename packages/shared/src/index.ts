@@ -333,3 +333,22 @@ export const AssignmentReadinessSchema = z.object({
   blockers: z.array(z.string()),
 });
 export type AssignmentReadiness = z.infer<typeof AssignmentReadinessSchema>;
+
+export const SendMessageSchema = z
+  .object({
+    clientKey: z.string().uuid(),
+    body: z.string().trim().min(1).max(1000),
+  })
+  .strict();
+export const IncidentMessageSchema = z.object({
+  id: z.string().uuid(),
+  senderName: z.string(),
+  senderRole: RoleSchema,
+  body: z.string(),
+  createdAt: z.string().datetime(),
+});
+export type IncidentMessage = z.infer<typeof IncidentMessageSchema>;
+export const MessagePageSchema = z.object({
+  messages: z.array(IncidentMessageSchema),
+  nextBefore: z.string().uuid().nullable(),
+});

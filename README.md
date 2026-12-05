@@ -112,3 +112,7 @@ To use an existing dedicated PostgreSQL database, set `LOCAL_DATABASE=0` and a p
 ### Video consultation and private phone checks
 
 Assigned teams can open **Video consultation** from either staff workspace. See [call verification and device limits](docs/VIDEO_CONSULTATION_CHECK.md) and [private phone-testing preparation](docs/PRIVATE_PHONE_TESTING.md). `npm run phone:check` checks local readiness without publishing anything. No public phone link or TURN relay is active.
+
+### Response messages
+
+Each authorized request now includes a persistent citizen/command/assigned-team conversation, with explicit send confirmation, live updates, safe duplicate retries and older-message pagination. Closed responses are read-only. No external messaging provider is used. See [request messaging and actual verification](docs/REQUEST_MESSAGES.md).
