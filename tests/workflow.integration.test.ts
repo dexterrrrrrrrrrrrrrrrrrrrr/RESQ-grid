@@ -1,0 +1,425 @@
+import 'dotenv/config';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import request from 'supertest';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { createServer } from 'node:http';
+import { io as connect, type Socket } from 'socket.io-client';
+import { createDatabase } from '../apps/api/src/database.js';
+import { createAuth } from '../apps/api/src/auth.js';
+import { createApp } from '../apps/api/src/app.js';
+import { createEmergencyRouter } from '../apps/api/src/emergencies.js';
+import { attachRealtime } from '../apps/api/src/realtime.js';
+import type { Role } from '../packages/shared/src/index.js';
+
+describe.skipIf(process.env.RUN_DB_TESTS !== '1')(
+  'Connected emergency response',
+  () => {
+    const db = createDatabase();
+    const origin = 'http://localhost:5173';
+    const auth = createAuth(db, process.env.BETTER_AUTH_SECRET!, origin);
+    const events = {
+      publish: async (_id: string) => {
+        void _id;
+      },
+    };
+    const app = createApp(
+      { checkDatabase: async () => {}, checkIntelligence: async () => {} },
+      origin,
+      auth,
+      createEmergencyRouter(db, auth, (id) => events.publish(id)),
+    );
+    const server = createServer(app);
+    const realtime = attachRealtime(server, auth, db, origin);
+    events.publish = realtime.publish;
+    const fixture = randomUUID();
+    const users: Record<string, { id: string; cookie: string }> = {};
+    const sockets: Socket[] = [];
+    const agents: Record<string, ReturnType<typeof request.agent>> = {};
+    let resourceId: string;
+    let hospitalId: string;
+    let ambulanceId: string;
+    let address: string;
+    const ids: string[] = [];
+    beforeAll(async () => {
+      for (const [key, role] of Object.entries({
+        citizen: 'CITIZEN',
+        other: 'CITIZEN',
+        crew: 'AMBULANCE',
+        hospital: 'HOSPITAL',
+        command: 'COMMAND',
+      })) {
+        const email = `${key}-${fixture}@workflow.resq.test`;
+        const password = randomBytes(24).toString('base64url');
+        const result = await auth.api.signUpEmail({
+          body: { name: `Workflow ${key}`, email, password },
+        });
+        users[key] = { id: result.user.id, cookie: '' };
+        await db.user.update({
+          where: { id: result.user.id },
+          data: { role: role as Role },
+        });
+        const agent = request.agent(app);
+        const login = await agent
+          .post('/api/auth/sign-in/email')
+          .set('Origin', origin)
+          .send({ email, password });
+        expect(login.status).toBe(200);
+        users[key].cookie = login.headers['set-cookie']
+          .map((c: string) => c.split(';')[0])
+          .join('; ');
+        agents[key] = agent;
+      }
+      const hospital = await db.hospital.create({
+        data: {
+          name: `Test ${fixture}`,
+          address: 'Synthetic test site',
+          latitude: 48.8566,
+          longitude: 2.3522,
+          staffUserId: users.hospital.id,
+          resources: { create: { total: 5, available: 5 } },
+        },
+        include: { resources: true },
+      });
+      hospitalId = hospital.id;
+      resourceId = hospital.resources[0].id;
+      const ambulance = await db.ambulance.create({
+        data: {
+          label: `TEST-${fixture}`,
+          latitude: 48.8566,
+          longitude: 2.3522,
+          crewId: users.crew.id,
+        },
+      });
+      ambulanceId = ambulance.id;
+      await new Promise<void>((resolve) =>
+        server.listen(0, '127.0.0.1', resolve),
+      );
+      const bound = server.address();
+      if (!bound || typeof bound === 'string')
+        throw new Error('Missing test listener');
+      address = `http://127.0.0.1:${bound.port}`;
+    }, 30000);
+    afterAll(async () => {
+      for (const socket of sockets) socket.disconnect();
+      await new Promise<void>((resolve) => realtime.io.close(() => resolve()));
+      await db.emergencyIncident.deleteMany({
+        where: {
+          patient: { userId: { in: Object.values(users).map((u) => u.id) } },
+        },
+      });
+      await db.patient.deleteMany({
+        where: { userId: { in: Object.values(users).map((u) => u.id) } },
+      });
+      if (ambulanceId)
+        await db.ambulance.delete({ where: { id: ambulanceId } });
+      if (hospitalId) await db.hospital.delete({ where: { id: hospitalId } });
+      await db.user.deleteMany({
+        where: { id: { in: Object.values(users).map((u) => u.id) } },
+      });
+      await db.$disconnect();
+    });
+    const payload = (key = randomUUID()) => ({
+      requestKey: key,
+      description: 'Synthetic emergency for verification',
+      location: 'Synthetic Paris test site',
+      latitude: 48.8566,
+      longitude: 2.3522,
+    });
+    const post = (who: string, path: string, body = {}) =>
+      agents[who].post(path).set('Origin', origin).send(body);
+    async function create() {
+      const response = await post('citizen', '/incidents', payload());
+      expect(response.status).toBe(201);
+      ids.push(response.body.id);
+      return response.body.id as string;
+    }
+    async function advance(id: string, status: string, who = 'crew') {
+      const response = await post(who, `/incidents/${id}/status`, { status });
+      expect(response.status, JSON.stringify(response.body)).toBe(200);
+      expect(response.body.status).toBe(status);
+      return response.body;
+    }
+    async function finish(id: string) {
+      for (const status of ['ACCEPTED', 'EN_ROUTE', 'AT_SCENE'])
+        await advance(id, status);
+      expect((await post('hospital', `/incidents/${id}/confirm`)).status).toBe(
+        200,
+      );
+      for (const status of ['TO_HOSPITAL', 'ARRIVED'])
+        await advance(id, status);
+      return advance(id, 'COMPLETED', 'hospital');
+    }
+    it('enforces authentication, role permissions, ownership and shared validation', async () => {
+      expect((await request(app).get('/incidents')).status).toBe(401);
+      expect((await post('command', '/incidents', payload())).status).toBe(403);
+      expect(
+        (await post('citizen', '/incidents', { ...payload(), latitude: 100 }))
+          .status,
+      ).toBe(400);
+      expect(
+        (
+          await agents.citizen
+            .post('/incidents')
+            .set('Origin', 'https://untrusted.example')
+            .send(payload())
+        ).status,
+      ).toBe(403);
+      const id = await create();
+      expect((await agents.other.get(`/incidents/${id}`)).status).toBe(404);
+      expect((await agents.crew.get(`/incidents/${id}`)).status).toBe(404);
+      expect((await agents.other.get('/incidents')).body).toEqual([]);
+      expect((await agents.citizen.get('/network')).status).toBe(403);
+      expect((await post('citizen', `/incidents/${id}/assign`)).status).toBe(
+        403,
+      );
+      expect(
+        (
+          await post('citizen', `/incidents/${id}/status`, {
+            status: 'INVALID',
+          })
+        ).status,
+      ).toBe(400);
+      await advance(id, 'CANCELLED', 'citizen');
+    });
+    it('makes repeated submission idempotent and rejects reusing another citizen reference', async () => {
+      const body = payload();
+      const first = await post('citizen', '/incidents', body);
+      ids.push(first.body.id);
+      const repeat = await post('citizen', '/incidents', body);
+      expect(first.status).toBe(201);
+      expect(repeat.body.id).toBe(first.body.id);
+      expect(repeat.body.history).toHaveLength(1);
+      expect((await post('other', '/incidents', body)).status).toBe(409);
+      await advance(first.body.id, 'CANCELLED', 'citizen');
+    });
+    it('completes all four roles with confirmed admission, a durable timeline and consistent capacity', async () => {
+      const id = await create();
+      const assignment = await post('command', `/incidents/${id}/assign`);
+      expect(assignment.status).toBe(200);
+      expect(assignment.body.ambulance.id).toBe(ambulanceId);
+      expect(assignment.body.hospital.id).toBe(hospitalId);
+      expect(
+        (await agents.crew.get('/incidents')).body.map(
+          (i: { id: string }) => i.id,
+        ),
+      ).toContain(id);
+      expect(
+        (await agents.hospital.get('/incidents')).body.map(
+          (i: { id: string }) => i.id,
+        ),
+      ).toContain(id);
+      expect(
+        (
+          await post('citizen', `/incidents/${id}/status`, {
+            status: 'CANCELLED',
+          })
+        ).status,
+      ).toBe(409);
+      expect(
+        (await post('crew', `/incidents/${id}/status`, { status: 'AT_SCENE' }))
+          .status,
+      ).toBe(409);
+      for (const status of ['ACCEPTED', 'EN_ROUTE', 'AT_SCENE'])
+        await advance(id, status);
+      expect(
+        (
+          await post('crew', `/incidents/${id}/status`, {
+            status: 'TO_HOSPITAL',
+          })
+        ).status,
+      ).toBe(409);
+      expect((await post('hospital', `/incidents/${id}/confirm`)).status).toBe(
+        200,
+      );
+      expect((await post('hospital', `/incidents/${id}/confirm`)).status).toBe(
+        409,
+      );
+      await advance(id, 'TO_HOSPITAL');
+      await advance(id, 'ARRIVED');
+      const completed = await advance(id, 'COMPLETED', 'hospital');
+      expect(completed.history).toHaveLength(9);
+      expect(completed.hospital.confirmation).toBe('ADMITTED');
+      expect(await db.auditEvent.count({ where: { incidentId: id } })).toBe(9);
+      expect(
+        (await db.ambulance.findUniqueOrThrow({ where: { id: ambulanceId } }))
+          .status,
+      ).toBe('AVAILABLE');
+      const resource = await db.hospitalResource.findUniqueOrThrow({
+        where: { id: resourceId },
+      });
+      expect([
+        resource.available,
+        resource.reserved,
+        resource.occupied,
+      ]).toEqual([4, 0, 1]);
+      expect(
+        (
+          await db.ambulanceAssignment.findUniqueOrThrow({
+            where: { incidentId: id },
+          })
+        ).releasedAt,
+      ).not.toBeNull();
+      const reconnected = createDatabase();
+      try {
+        expect(
+          (
+            await reconnected.emergencyIncident.findUniqueOrThrow({
+              where: { id },
+            })
+          ).status,
+        ).toBe('COMPLETED');
+      } finally {
+        await reconnected.$disconnect();
+      }
+    });
+    it('reserves only once when two commands assign the same request concurrently', async () => {
+      const id = await create();
+      const results = await Promise.all([
+        post('command', `/incidents/${id}/assign`),
+        post('command', `/incidents/${id}/assign`),
+      ]);
+      expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+      expect(
+        await db.ambulanceAssignment.count({ where: { incidentId: id } }),
+      ).toBe(1);
+      expect(
+        await db.hospitalReservation.count({ where: { incidentId: id } }),
+      ).toBe(1);
+      await finish(id);
+    });
+    it('does not double-book one ambulance across simultaneous requests', async () => {
+      const a = await create();
+      const b = await create();
+      const results = await Promise.all([
+        post('command', `/incidents/${a}/assign`),
+        post('command', `/incidents/${b}/assign`),
+      ]);
+      expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+      expect(
+        await db.ambulanceAssignment.count({
+          where: { ambulanceId, releasedAt: null },
+        }),
+      ).toBe(1);
+      const winner = results[0].status === 200 ? a : b;
+      await finish(winner);
+      await advance(winner === a ? b : a, 'CANCELLED', 'citizen');
+    });
+    it('rolls back a failed allocation when no bed is available', async () => {
+      const before = await db.hospitalResource.findUniqueOrThrow({
+        where: { id: resourceId },
+      });
+      await db.hospitalResource.update({
+        where: { id: resourceId },
+        data: { available: 0, occupied: before.total },
+      });
+      try {
+        const id = await create();
+        expect((await post('command', `/incidents/${id}/assign`)).status).toBe(
+          409,
+        );
+        expect(
+          (await db.emergencyIncident.findUniqueOrThrow({ where: { id } }))
+            .status,
+        ).toBe('REQUESTED');
+        expect(
+          (await db.ambulance.findUniqueOrThrow({ where: { id: ambulanceId } }))
+            .status,
+        ).toBe('AVAILABLE');
+        expect(
+          await db.hospitalReservation.count({ where: { incidentId: id } }),
+        ).toBe(0);
+        await advance(id, 'CANCELLED', 'citizen');
+      } finally {
+        await db.hospitalResource.update({
+          where: { id: resourceId },
+          data: { available: before.available, occupied: before.occupied },
+        });
+      }
+    });
+    it('accepts same-origin browser polling without Origin and rejects unrelated referrers', async () => {
+      const rejected = await fetch(
+        `${address}/socket.io/?EIO=4&transport=polling`,
+        {
+          headers: {
+            Referer: 'https://untrusted.example/',
+            Cookie: users.command.cookie,
+          },
+        },
+      );
+      expect(rejected.status).toBe(403);
+      const socket = connect(address, {
+        transports: ['polling'],
+        reconnection: false,
+        extraHeaders: {
+          Referer: `${origin}/command`,
+          Cookie: users.command.cookie,
+        },
+      });
+      sockets.push(socket);
+      await new Promise<void>((resolve, reject) => {
+        socket.once('connect', resolve);
+        socket.once('connect_error', reject);
+      });
+      expect(socket.connected).toBe(true);
+      socket.disconnect();
+    }, 10000);
+    async function socketFor(who?: string) {
+      const socket = connect(address, {
+        transports: ['websocket'],
+        reconnection: false,
+        extraHeaders: {
+          Origin: origin,
+          ...(who ? { Cookie: users[who].cookie } : {}),
+        },
+      });
+      sockets.push(socket);
+      return socket;
+    }
+    it('authenticates live connections and sends updates only to authorized viewers', async () => {
+      const anonymous = await socketFor();
+      await new Promise<void>((resolve, reject) => {
+        anonymous.once('connect_error', () => resolve());
+        anonymous.once('connect', () =>
+          reject(new Error('Anonymous connection accepted')),
+        );
+      });
+      const owner = await socketFor('citizen');
+      const command = await socketFor('command');
+      const unrelated = await socketFor('other');
+      await Promise.all(
+        [owner, command, unrelated].map((s) =>
+          s.connected
+            ? Promise.resolve()
+            : new Promise<void>((resolve, reject) => {
+                s.once('connect', resolve);
+                s.once('connect_error', reject);
+              }),
+        ),
+      );
+      const received: string[] = [];
+      unrelated.on('incident:changed', () => received.push('unrelated'));
+      const ownerEvent = new Promise<{ id: string }>((resolve) =>
+        owner.once('incident:changed', resolve),
+      );
+      const commandEvent = new Promise<{ id: string }>((resolve) =>
+        command.once('incident:changed', resolve),
+      );
+      const id = await create();
+      expect((await ownerEvent).id).toBe(id);
+      expect((await commandEvent).id).toBe(id);
+      expect(received).toEqual([]);
+      const disconnected = new Promise<void>((resolve) =>
+        owner.once('disconnect', () => resolve()),
+      );
+      expect((await post('citizen', '/api/auth/sign-out')).status).toBe(200);
+      await realtime.publish(id);
+      await disconnected;
+      expect(owner.connected).toBe(false);
+      // Cleanup does not need the now-revoked session.
+      await db.emergencyIncident.update({
+        where: { id },
+        data: { status: 'CANCELLED' },
+      });
+    }, 15000);
+  },
+);

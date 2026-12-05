@@ -83,7 +83,7 @@ try {
   if (!process.env.DATABASE_URL)
     throw new Error('Missing DATABASE_URL. Run npm run setup.');
   if (process.env.API_PORT && process.env.API_PORT !== '4000')
-    throw new Error('The Phase 0 Vite proxy expects API_PORT=4000.');
+    throw new Error('The Vite proxy expects API_PORT=4000.');
   for (const port of [
     5173,
     4000,
@@ -114,7 +114,7 @@ try {
   launch('npm', ['run', 'dev', '-w', '@resq/api']);
   launch('npm', ['run', 'dev', '-w', '@resq/web']);
   console.log(
-    'Starting RESQ Grid practice at http://localhost:5173. Ctrl+C stops all services.',
+    'Starting RESQ Grid at http://localhost:5173. Ctrl+C stops all services.',
   );
 } catch (error) {
   console.error(error.message);
