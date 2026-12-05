@@ -1,3 +1,4 @@
+import { createTrackingRouter } from './tracking.js';
 import { createReportsRouter } from './reports.js';
 import { createMessagesRouter } from './messages.js';
 import { createSosAssistantRouter } from './sos-assistant.js';
@@ -49,6 +50,8 @@ export function serializeIncident(row: Detail) {
   return IncidentSchema.parse({
     id: row.id,
     description: row.description,
+    sourceLanguage: row.sourceLanguage,
+    englishTranslation: row.englishTranslation,
     location: row.location,
     latitude: row.latitude,
     longitude: row.longitude,
@@ -294,6 +297,7 @@ export function createEmergencyRouter(
     }
     next();
   });
+  router.use(createTrackingRouter(db));
   router.use(createSosAssistantRouter());
   router.use(createReportsRouter(db));
   router.use(createMessagesRouter(db, publish));
