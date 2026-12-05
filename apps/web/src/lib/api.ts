@@ -20,15 +20,21 @@ export async function api<T>(
       signal: options.signal ?? AbortSignal.timeout(10000),
     });
   } catch (error) {
-    if (options.signal?.aborted) throw error;
+    if (
+      options.signal?.aborted &&
+      options.signal.reason?.name !== 'TimeoutError'
+    )
+      throw error;
     if (typeof window !== 'undefined')
       window.dispatchEvent(new CustomEvent('resq-network', { detail: false }));
     throw new NetworkError(
-      'Connection unavailable. Your changes have not reached the response team.',
+      'Connection unavailable. Delivery is unconfirmed. Check the latest request before retrying a change.',
     );
   }
   if (typeof window !== 'undefined')
-    window.dispatchEvent(new CustomEvent('resq-network', { detail: true }));
+    window.dispatchEvent(
+      new CustomEvent('resq-network', { detail: response.status < 500 }),
+    );
   const data = await response.json().catch(() => null);
   if (!response.ok)
     throw new HttpError(

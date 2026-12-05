@@ -1,3 +1,4 @@
+import { ResponseSyncStatus } from '../components/ResponseSyncStatus';
 import { IncidentMessages } from '../components/IncidentMessages';
 import { AssignmentReadiness } from '../components/AssignmentReadiness';
 import { VoiceSos } from '../components/VoiceSos';
@@ -61,7 +62,17 @@ const nextLabels: Partial<Record<EmergencyStatus, string>> = {
 
 export function CareWorkspace({ section = 'overview' }: { section?: string }) {
   const { user } = useSession();
-  const { incidents, network, loading, error, live, refresh } = useCare();
+  const {
+    incidents,
+    network,
+    loading,
+    error,
+    live,
+    refresh,
+    refreshing,
+    lastSyncedAt,
+    storageWarning,
+  } = useCare();
   const [create, setCreate] = useState(false);
   const [query, setQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<RequestFilter>('ALL');
@@ -172,6 +183,13 @@ export function CareWorkspace({ section = 'overview' }: { section?: string }) {
           )}
         </div>
       </div>
+      <ResponseSyncStatus
+        at={lastSyncedAt}
+        refreshing={refreshing}
+        error={error}
+        warning={storageWarning}
+        refresh={refresh}
+      />
       <LiveOperations role={user.role} network={network} refresh={refresh} />
       {['AMBULANCE', 'HOSPITAL'].includes(user.role) && (
         <section className="workspace-card settings-card">
