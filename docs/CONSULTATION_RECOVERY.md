@@ -27,3 +27,9 @@ A fresh native Chrome Guest session used disposable crew/hospital accounts and a
 The earlier successful two-profile Mac camera/microphone transport and shared-end checks remain documented in [video consultation verification](VIDEO_CONSULTATION_CHECK.md). They predate these changes and are not presented as a fresh rerun. Physical iPhone use, mobile-network transitions, sound/picture quality judged by a person and restrictive-network TURN behavior remain unverified.
 
 Implementation references: [MDN getUserMedia error meanings](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia) and [MDN peer connection states](https://developer.mozilla.org/en-US/docs/Web/API/RTCPeerConnection/connectionState). Free browser media APIs cannot themselves guarantee connectivity across every network.
+
+## Later Mac check and playback controls
+
+A later reconnect allowed crew (Guest) and hospital (Incognito) to acquire the real Mac camera and microphone. The hospital reached Connected and reported incoming audio and video data. Microphone mute/unmute and camera pause/re-enable labels changed correctly. Ending from hospital displayed Consultation ended, cleared its capture indicator, and persisted ENDED plus an end timestamp. Browser controls failed again before a reliable fresh crew reception/end observation. This is partial fresh media evidence, not a completed bidirectional rerun. Disposable records were removed.
+
+The response partner video no longer displays the browser's generic playback bar (pause, volume, seeking and fullscreen menu). The explicit Play response audio and video action remains available after autoplay rejection. Microphone/camera/leave/end controls remain separate. The existing autoplay regression now also checks that native controls are absent; all ten consultation playback/recovery checks passed after this UI change, along with build and lint.
