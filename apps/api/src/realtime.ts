@@ -54,6 +54,21 @@ export function attachRealtime(
   );
   return {
     io,
+    publishNetwork: async () => {
+      const sockets = await io.fetchSockets();
+      await Promise.all(
+        sockets.map(async (socket) => {
+          const session = await auth.api.getSession({
+            headers: fromNodeHeaders(socket.handshake.headers),
+          });
+          if (!session) {
+            socket.disconnect(true);
+            return;
+          }
+          if (session.user.role !== 'CITIZEN') socket.emit('network:changed');
+        }),
+      );
+    },
     publish: async (id: string) => {
       const incident = await db.emergencyIncident.findUnique({
         where: { id },

@@ -18,6 +18,7 @@ describe.skipIf(process.env.RUN_DB_TESTS !== '1')(
     const origin = 'http://localhost:5173';
     const auth = createAuth(db, process.env.BETTER_AUTH_SECRET!, origin);
     const events = {
+      network: async () => {},
       publish: async (_id: string) => {
         void _id;
       },
@@ -26,11 +27,18 @@ describe.skipIf(process.env.RUN_DB_TESTS !== '1')(
       { checkDatabase: async () => {}, checkIntelligence: async () => {} },
       origin,
       auth,
-      createEmergencyRouter(db, auth, (id) => events.publish(id), true),
+      createEmergencyRouter(
+        db,
+        auth,
+        (id) => events.publish(id),
+        true,
+        () => events.network(),
+      ),
     );
     const server = createServer(app);
     const realtime = attachRealtime(server, auth, db, origin);
     events.publish = realtime.publish;
+    events.network = realtime.publishNetwork;
     const fixture = randomUUID();
     const users: Record<
       string,
@@ -372,6 +380,47 @@ describe.skipIf(process.env.RUN_DB_TESTS !== '1')(
       expect(socket.connected).toBe(true);
       socket.disconnect();
     }, 10000);
+    it('pushes successful resource changes immediately to signed-in teams', async () => {
+      const command = await socketFor('command');
+      await new Promise<void>((resolve, reject) => {
+        command.once('connect', () => resolve());
+        command.once('connect_error', reject);
+      });
+      const received = new Promise<void>((resolve) =>
+        command.once('network:changed', () => resolve()),
+      );
+      const response = await post('crew', '/network/vehicle', {
+        label: `LIVE-${fixture.slice(0, 20)}`,
+        status: 'AVAILABLE',
+      });
+      expect(response.status).toBe(200);
+      await Promise.race([
+        received,
+        new Promise((_, reject) =>
+          setTimeout(
+            () => reject(new Error('Resource update did not reach command')),
+            2000,
+          ),
+        ),
+      ]);
+      command.disconnect();
+      expect(
+        (
+          await request(app)
+            .post('/sos/assist')
+            .set('Origin', origin)
+            .send({ transcript: 'I need help', hasLocation: false })
+        ).status,
+      ).toBe(401);
+      expect(
+        (
+          await post('crew', '/sos/assist', {
+            transcript: 'I need help',
+            hasLocation: false,
+          })
+        ).status,
+      ).toBe(403);
+    });
     it('makes an explicitly registered vehicle live even when the account previously had a sample vehicle', async () => {
       await db.ambulance.update({
         where: { id: ambulanceId },
