@@ -1,3 +1,5 @@
+import { ResponseAttention } from '../components/ResponseAttention';
+import { filterRequests, type RequestFilter } from '../lib/response-review';
 import { Link } from 'react-router';
 import { CrewHandover } from './HospitalWorkspace';
 import { RequirementEditor } from '../components/RequirementEditor';
@@ -58,6 +60,8 @@ export function CareWorkspace({ section = 'overview' }: { section?: string }) {
   const { user } = useSession();
   const { incidents, network, loading, error, live, refresh } = useCare();
   const [create, setCreate] = useState(false);
+  const [query, setQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<RequestFilter>('ALL');
   const [selected, setSelected] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
@@ -74,10 +78,11 @@ export function CareWorkspace({ section = 'overview' }: { section?: string }) {
   const config = portals[user.role];
   const active = incidents.filter((i) => !terminal(i.status));
   const resourcesOnly = ['resources', 'coverage'].includes(section);
-  const list =
+  const baseList =
     section === 'journeys'
       ? incidents.filter((i) => i.status !== 'REQUESTED')
       : incidents;
+  const list = filterRequests(baseList, query, statusFilter);
   const detail = list.find((i) => i.id === selected) ?? list[0];
   const title =
     section === 'overview'
@@ -220,6 +225,19 @@ export function CareWorkspace({ section = 'overview' }: { section?: string }) {
           />
         )}
       </div>
+      {!loading && !resourcesOnly && (
+        <ResponseAttention
+          incidents={baseList}
+          role={user.role}
+          disconnected={!live || !!error}
+          onSelect={(id) => {
+            setQuery('');
+            setStatusFilter('ALL');
+            setSelected(id);
+            setActionError('');
+          }}
+        />
+      )}
       {(error || actionError) && (
         <div className="form-error" role="alert">
           <CircleAlert size={18} />
@@ -254,7 +272,56 @@ export function CareWorkspace({ section = 'overview' }: { section?: string }) {
               </h2>
               <span className="count-badge">{list.length}</span>
             </div>
-            {list.length === 0 ? (
+            <div className="request-filters">
+              <label>
+                Search requests
+                <input
+                  type="search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="ID, location, patient or team"
+                  maxLength={160}
+                />
+              </label>
+              <label>
+                Request status
+                <select
+                  value={statusFilter}
+                  onChange={(e) =>
+                    setStatusFilter(e.target.value as RequestFilter)
+                  }
+                >
+                  <option value="ALL">All statuses</option>
+                  <option value="ACTIVE">Active responses</option>
+                  {Object.entries(StatusLabels).map(([value, label]) => (
+                    <option value={value} key={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <p role="status">
+                Showing {list.length} of {baseList.length} loaded requests
+              </p>
+              {(query || statusFilter !== 'ALL') && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    setQuery('');
+                    setStatusFilter('ALL');
+                  }}
+                >
+                  Clear filters
+                </Button>
+              )}
+            </div>
+            {list.length === 0 && baseList.length > 0 ? (
+              <div className="empty-state">
+                <h3>No matching requests</h3>
+                <p>Try another search or clear the status filter.</p>
+              </div>
+            ) : list.length === 0 ? (
               <div className="empty-state">
                 <span className="empty-icon">
                   <ClipboardList size={32} />
@@ -408,7 +475,11 @@ export function CareWorkspace({ section = 'overview' }: { section?: string }) {
           ) : (
             <section className="workspace-card no-detail">
               <Radio size={38} strokeWidth={1.3} />
-              <h2>A connected response starts here.</h2>
+              <h2>
+                {baseList.length
+                  ? 'No matching request selected.'
+                  : 'A connected response starts here.'}
+              </h2>
               <p>
                 Choose a request to see the team, hospital, and complete
                 response timeline.

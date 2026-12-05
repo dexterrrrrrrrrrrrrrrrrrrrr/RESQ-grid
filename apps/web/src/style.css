@@ -3104,3 +3104,60 @@ textarea::placeholder {
   border-radius: 10px;
   background: #14252d;
 }
+
+.attention-panel {
+  margin-bottom: 24px;
+}
+.attention-content {
+  padding: 0 22px 20px;
+}
+.attention-content > p {
+  font-size: 0.86rem;
+  color: var(--muted, #64717b);
+  line-height: 1.6;
+}
+.attention-content ul {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0 0;
+  display: grid;
+  gap: 8px;
+}
+.attention-content button {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+  width: 100%;
+  border: 1px solid #ead3a4;
+  border-radius: 10px;
+  background: #fff9ed;
+  padding: 14px;
+  color: #694b19;
+  cursor: pointer;
+}
+.attention-content button:focus-visible {
+  outline: 3px solid #26786b;
+  outline-offset: 2px;
+}
+.attention-content button span {
+  font-size: 0.86rem;
+  line-height: 1.5;
+}
+.attention-content button small {
+  text-decoration: underline;
+}
+.request-filters {
+  padding: 0 20px 18px;
+  display: grid;
+  gap: 10px;
+  border-bottom: 1px solid #e5ebed;
+}
+.request-filters label {
+  font-size: 0.82rem;
+}
+.request-filters p {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--muted, #64717b);
+}
