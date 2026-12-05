@@ -108,6 +108,7 @@ enum ReservationStatus {
   PENDING
   CONFIRMED
   ADMITTED
+  DISCHARGED
 }
 
 model Patient {
@@ -127,6 +128,7 @@ model Hospital {
   staff       User               @relation(fields: [staffUserId], references: [id], onDelete: Restrict)
   synthetic   Boolean            @default(false)
   specialties String[]           @default(["GENERAL"])
+  doctors     Doctor[]
   resources   HospitalResource[]
 
   @@index([staffUserId])
@@ -185,6 +187,7 @@ model EmergencyIncident {
   auditEvents   AuditEvent[]
   consultations Consultation[]
   receipts      MutationReceipt[]
+  care          CareRecord?
 
   @@index([patientId, createdAt])
   @@index([status, createdAt])
@@ -268,4 +271,36 @@ model MutationReceipt {
   incident    EmergencyIncident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
   fingerprint String
   createdAt   DateTime          @default(now())
+}
+
+model Doctor {
+  id String @id @default(uuid())
+  hospitalId String
+  hospital Hospital @relation(fields: [hospitalId], references: [id], onDelete: Cascade)
+  name String
+  specialty String
+  active Boolean @default(true)
+  patients CareRecord[]
+}
+model CareRecord {
+  id String @id @default(uuid())
+  incidentId String @unique
+  incident EmergencyIncident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  doctorId String?
+  doctor Doctor? @relation(fields: [doctorId], references: [id], onDelete: SetNull)
+  handover String @default("")
+  admittedAt DateTime?
+  dischargedAt DateTime?
+  updatedAt DateTime @updatedAt
+}
+model AccessInvite {
+  id String @id @default(uuid())
+  tokenHash String @unique
+  email String
+  role Role
+  createdBy String
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+  usedAt DateTime?
+  @@index([createdBy, createdAt])
 }

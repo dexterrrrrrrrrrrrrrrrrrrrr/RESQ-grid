@@ -43,6 +43,11 @@ export function createConsultationRouter(
 ) {
   const router = express.Router();
   router.get('/rtc/config', (_req, res) => {
+    if (!['AMBULANCE', 'HOSPITAL'].includes(res.locals.user.role))
+      throw new WorkflowError(
+        403,
+        'Consultation configuration is available to response teams only.',
+      );
     const iceServers: {
       urls: string | string[];
       username?: string;
@@ -133,12 +138,14 @@ const SignalSchema = z.discriminatedUnion('type', [
     callId: z.string().uuid(),
   }),
 ]);
+const joinLocks = new WeakMap<Server, Set<string>>();
 export function attachConsultationSignaling(
   io: Server,
   socket: Socket,
   db: Database,
   auth: Auth,
 ) {
+  if (!joinLocks.has(io)) joinLocks.set(io, new Set());
   const current = async () => {
     const session = await auth.api.getSession({
       headers: fromNodeHeaders(socket.handshake.headers),
@@ -154,10 +161,20 @@ export function attachConsultationSignaling(
     initiator?: boolean;
   }) => void;
   socket.on('rtc:join', async (input: unknown, ack: Ack = () => {}) => {
+    let held: string | undefined;
+    const locks = joinLocks.get(io)!;
     try {
       const id = z.object({ callId: z.string().uuid() }).parse(input).callId;
       const user = await current();
       await consultationAccess(db, id, user);
+      const lock = `${id}:${user.role}`;
+      if (locks.has(lock))
+        throw new WorkflowError(
+          409,
+          'Another participant is joining for your role.',
+        );
+      locks.add(lock);
+      held = lock;
       const room = `consultation:${id}`;
       const peers = await io.in(room).fetchSockets();
       if (peers.some((p) => p.id !== socket.id && p.data.rtcRole === user.role))
@@ -185,6 +202,8 @@ export function attachConsultationSignaling(
         message:
           e instanceof WorkflowError ? e.message : 'Cannot join consultation.',
       });
+    } finally {
+      if (held) locks.delete(held);
     }
   });
   socket.on('rtc:signal', async (input: unknown, ack: Ack = () => {}) => {

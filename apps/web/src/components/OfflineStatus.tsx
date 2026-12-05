@@ -11,6 +11,33 @@ import {
 import { Button } from './ui/button';
 export function OfflineStatus() {
   const { user } = useSession();
+  const [shell, setShell] = useState('Checking offline reload support…');
+  useEffect(() => {
+    if (!import.meta.env.PROD) {
+      setShell('Offline reload requires the built product preview.');
+      return;
+    }
+    if (!('serviceWorker' in navigator)) {
+      setShell(
+        'This browser does not support offline reload. Use a browser with service worker support.',
+      );
+      return;
+    }
+    const check = () =>
+      setShell(
+        navigator.serviceWorker.controller
+          ? 'App is ready to reopen offline.'
+          : 'Offline reload is preparing. Keep this page open until ready.',
+      );
+    check();
+    navigator.serviceWorker.addEventListener('controllerchange', check);
+    void navigator.serviceWorker
+      .getRegistration()
+      .then(check)
+      .catch(() => setShell('Offline reload is unavailable in this browser.'));
+    return () =>
+      navigator.serviceWorker.removeEventListener('controllerchange', check);
+  }, []);
   const [enabled, setEnabled] = useState(false);
   const [online, setOnline] = useState(navigator.onLine);
   const [items, setItems] = useState<PendingOperation[]>([]);
@@ -106,6 +133,7 @@ export function OfflineStatus() {
           shared device. Dispatch and bed changes always require a live
           connection.
         </p>
+        <p role="status">{shell}</p>
         <Button variant="outline" onClick={() => void toggle()}>
           {enabled ? 'Remove offline data' : 'Enable offline storage'}
         </Button>

@@ -115,7 +115,7 @@ export const IncidentSchema = z.object({
       name: z.string(),
       latitude: z.number().optional(),
       longitude: z.number().optional(),
-      confirmation: z.enum(['PENDING', 'CONFIRMED', 'ADMITTED']),
+      confirmation: z.enum(['PENDING', 'CONFIRMED', 'ADMITTED', 'DISCHARGED']),
     })
     .nullable(),
   history: z.array(
@@ -232,4 +232,45 @@ export const PlanningInputSchema = CoordinatesSchema.extend({
   radius: z.number().min(0.1).max(30),
   seed: z.number().int().min(1).max(2147483647),
   closedResources: z.array(z.string()).max(20),
+});
+
+export const InviteInputSchema = z.object({
+  email: EmailSchema,
+  role: z.enum(['AMBULANCE', 'HOSPITAL']),
+});
+export const DoctorInputSchema = z.object({
+  name: NameSchema,
+  specialty: z.string().trim().min(2).max(80),
+});
+export const CareInputSchema = z.object({
+  handover: z.string().trim().max(4000),
+  doctorId: z.string().uuid().nullable(),
+  expectedUpdatedAt: z.string().datetime().nullable(),
+});
+export const HospitalCareSchema = z.object({
+  doctors: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      specialty: z.string(),
+      active: z.boolean(),
+    }),
+  ),
+  patients: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      status: EmergencyStatusSchema,
+      reservation: z.string(),
+      care: z
+        .object({
+          handover: z.string(),
+          doctorId: z.string().nullable(),
+          admittedAt: z.string().nullable(),
+          dischargedAt: z.string().nullable(),
+          updatedAt: z.string(),
+        })
+        .nullable(),
+    }),
+  ),
 });

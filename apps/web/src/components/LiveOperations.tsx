@@ -48,9 +48,14 @@ export function LiveOperations({
   const [plan, setPlan] = useState<Recommendation | null>(null);
   const [point, setPoint] = useState<LocationPoint | null>(null);
   const watch = useRef<number | null>(null);
+  const tracking = useRef(false);
+  const poll = useRef<ReturnType<typeof setInterval> | null>(null);
   const last = useRef(0);
   const pending = useRef(false);
   const stop = () => {
+    tracking.current = false;
+    if (poll.current) clearInterval(poll.current);
+    poll.current = null;
     if (watch.current !== null) {
       navigator.geolocation.clearWatch(watch.current);
       watch.current = null;
@@ -60,6 +65,8 @@ export function LiveOperations({
   };
   useEffect(
     () => () => {
+      tracking.current = false;
+      if (poll.current) clearInterval(poll.current);
       if (watch.current !== null) {
         navigator.geolocation.clearWatch(watch.current);
         void api('/telemetry/stop', {
@@ -79,39 +86,60 @@ export function LiveOperations({
       setError((e as Error).message);
       return;
     }
+    if (tracking.current) return;
+    tracking.current = true;
     setSharing(true);
-    watch.current = navigator.geolocation.watchPosition(
-      (p) => {
-        if (pending.current || Date.now() - last.current < 5000) return;
-        pending.current = true;
-        last.current = Date.now();
-        void api('/telemetry', {
-          method: 'POST',
-          body: JSON.stringify({
-            latitude: p.coords.latitude,
-            longitude: p.coords.longitude,
-            accuracy: p.coords.accuracy,
-            timestamp: new Date(p.timestamp).toISOString(),
-          }),
+    const saveFix = (p: GeolocationPosition) => {
+      if (!tracking.current) return;
+      if (pending.current || Date.now() - last.current < 5000) return;
+      pending.current = true;
+      last.current = Date.now();
+      void api('/telemetry', {
+        method: 'POST',
+        body: JSON.stringify({
+          latitude: p.coords.latitude,
+          longitude: p.coords.longitude,
+          accuracy: p.coords.accuracy,
+          timestamp: new Date(p.timestamp).toISOString(),
+        }),
+      })
+        .then(() => {
+          setFix(
+            `GPS saved ${new Date(p.timestamp).toLocaleTimeString()} · ±${Math.round(p.coords.accuracy)} m`,
+          );
+          setError('');
+          return refresh();
         })
-          .then(() => {
-            setFix(
-              `GPS saved ${new Date(p.timestamp).toLocaleTimeString()} · ±${Math.round(p.coords.accuracy)} m`,
-            );
-            setError('');
-            return refresh();
-          })
-          .catch((e) => setError(e.message))
-          .finally(() => {
-            pending.current = false;
-          });
-      },
+        .catch((e) => setError(e.message))
+        .finally(() => {
+          pending.current = false;
+          if (!tracking.current)
+            void api('/telemetry/stop', {
+              method: 'POST',
+              body: '{}',
+              keepalive: true,
+            }).catch(() => {});
+        });
+    };
+    watch.current = navigator.geolocation.watchPosition(
+      saveFix,
       (e) => {
         setError(locationError(e));
         stop();
       },
       { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 },
     );
+    // Request a fresh device fix even when a parked vehicle has not moved.
+    poll.current = setInterval(() => {
+      if (tracking.current)
+        navigator.geolocation.getCurrentPosition(
+          saveFix,
+          (e) => {
+            if (tracking.current) setError(locationError(e));
+          },
+          { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 },
+        );
+    }, 45000);
   }
   async function run(path: string, body: unknown = {}) {
     setBusy(true);
