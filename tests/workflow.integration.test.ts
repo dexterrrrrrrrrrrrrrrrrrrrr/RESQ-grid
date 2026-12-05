@@ -506,6 +506,133 @@ describe.skipIf(process.env.RUN_DB_TESTS !== '1')(
       await finish(id);
       expect((await post('crew', '/telemetry/stop')).status).toBe(200);
     });
+    it('explains real assignment blockers and assigns only when the same readiness checks pass', async () => {
+      const realApp = createApp(
+        { checkDatabase: async () => {}, checkIntelligence: async () => {} },
+        origin,
+        auth,
+        createEmergencyRouter(db, auth, (id) => events.publish(id)),
+      );
+      const id = await create();
+      const path = `/incidents/${id}/assignment-readiness`;
+      const readiness = () =>
+        request(realApp).get(path).set('Cookie', users.command.cookie);
+      const assign = () =>
+        request(realApp)
+          .post(`/incidents/${id}/assign`)
+          .set('Origin', origin)
+          .set('Cookie', users.command.cookie)
+          .send({});
+      expect((await request(realApp).get(path)).status).toBe(401);
+      expect(
+        (await request(realApp).get(path).set('Cookie', users.citizen.cookie))
+          .status,
+      ).toBe(403);
+      const before = await db.hospitalResource.findUniqueOrThrow({
+        where: { id: resourceId },
+      });
+      try {
+        await db.ambulance.update({
+          where: { id: ambulanceId },
+          data: { status: 'AVAILABLE', sharing: false, locationAt: null },
+        });
+        await db.hospital.update({
+          where: { id: hospitalId },
+          data: { synthetic: true },
+        });
+        const blocked = await readiness();
+        expect(blocked.status).toBe(200);
+        expect(blocked.body.ready).toBe(false);
+        expect(blocked.body.eligibleCrewCount).toBe(0);
+        expect(blocked.body.eligibleBedCount).toBe(0);
+        expect(blocked.body.blockers.join(' ')).toContain(
+          'share live location',
+        );
+        expect(blocked.body.blockers.join(' ')).toContain('Sample hospitals');
+        const rejected = await assign();
+        expect(rejected.status).toBe(409);
+        expect(rejected.body.message).toContain('Sample hospitals');
+        expect(
+          (await db.emergencyIncident.findUniqueOrThrow({ where: { id } }))
+            .status,
+        ).toBe('REQUESTED');
+        expect(
+          await db.ambulanceAssignment.count({ where: { incidentId: id } }),
+        ).toBe(0);
+        await db.hospital.update({
+          where: { id: hospitalId },
+          data: { synthetic: false },
+        });
+        await db.ambulance.update({
+          where: { id: ambulanceId },
+          data: { sharing: true, locationAt: new Date(Date.now() - 121000) },
+        });
+        expect((await readiness()).body.eligibleCrewCount).toBe(0);
+        await db.ambulance.update({
+          where: { id: ambulanceId },
+          data: { locationAt: new Date(), latitude: 0, longitude: 0 },
+        });
+        expect((await readiness()).body.blockers.join(' ')).toContain(
+          'within 50 km',
+        );
+        await db.ambulance.update({
+          where: { id: ambulanceId },
+          data: { latitude: 48.8566, longitude: 2.3522 },
+        });
+        await db.hospitalResource.update({
+          where: { id: resourceId },
+          data: { total: before.reserved + before.occupied, available: 0 },
+        });
+        expect((await readiness()).body.blockers.join(' ')).toContain(
+          'actual bed capacity',
+        );
+        expect((await assign()).status).toBe(409);
+        await db.hospitalResource.update({
+          where: { id: resourceId },
+          data: { total: before.total, available: before.available },
+        });
+        await db.emergencyIncident.update({
+          where: { id },
+          data: { requirement: 'CARDIAC' },
+        });
+        expect((await readiness()).body.blockers.join(' ')).toContain(
+          'cardiac',
+        );
+        await db.emergencyIncident.update({
+          where: { id },
+          data: { requirement: 'GENERAL' },
+        });
+        const ready = await readiness();
+        expect(ready.body.ready).toBe(true);
+        expect(ready.body.eligibleCrewCount).toBeGreaterThan(0);
+        expect(ready.body.blockers).toEqual([]);
+        expect(
+          (
+            await db.hospitalResource.findUniqueOrThrow({
+              where: { id: resourceId },
+            })
+          ).available,
+        ).toBe(before.available);
+        const assigned = await assign();
+        expect(assigned.status).toBe(200);
+        expect(assigned.body.ambulance.id).toBe(ambulanceId);
+        expect(assigned.body.hospital.id).toBe(hospitalId);
+        expect((await readiness()).status).toBe(409);
+        await finish(id);
+        expect(
+          (await post('hospital', `/hospital/patients/${id}/discharge`)).status,
+        ).toBe(200);
+      } finally {
+        await db.hospital.update({
+          where: { id: hospitalId },
+          data: { synthetic: false },
+        });
+        await db.ambulance.update({
+          where: { id: ambulanceId },
+          data: { sharing: false },
+        });
+      }
+    });
     it('evaluates persistent scenarios without changing live incidents, crews or beds', async () => {
       const before = await db.hospitalResource.findUniqueOrThrow({
         where: { id: resourceId },
