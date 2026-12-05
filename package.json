@@ -23,7 +23,9 @@
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate deploy",
     "db:check": "tsx scripts/db-check.ts",
-    "verify:live": "node scripts/verify-live.mjs"
+    "verify:live": "node scripts/verify-live.mjs",
+    "demo:accounts": "tsx scripts/demo-accounts.ts",
+    "test:auth": "RUN_DB_TESTS=1 vitest run tests/auth.integration.test.ts"
   },
   "dependencies": {
     "dotenv": "^16.5.0"
