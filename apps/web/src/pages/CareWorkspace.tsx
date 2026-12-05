@@ -1,3 +1,4 @@
+import { AssignmentReadiness } from '../components/AssignmentReadiness';
 import { VoiceSos } from '../components/VoiceSos';
 import { ResponseAttention } from '../components/ResponseAttention';
 import { filterRequests, type RequestFilter } from '../lib/response-review';
@@ -567,15 +568,12 @@ function ResponseActions({
   return (
     <div className="response-actions">
       {role === 'COMMAND' && incident.status === 'REQUESTED' && (
-        <>
-          <Button disabled={busy} onClick={() => onAction('assign')}>
-            {busy ? 'Assigning…' : 'Assign nearest team'}
-          </Button>
-          <p>
-            Matches a crew with fresh GPS and a compatible hospital within 50 km
-            using straight-line distance.
-          </p>
-        </>
+        <AssignmentReadiness
+          key={incident.id}
+          incidentId={incident.id}
+          busy={busy}
+          onAssign={() => onAction('assign')}
+        />
       )}
       {role === 'AMBULANCE' && next && next !== 'COMPLETED' && (
         <>
