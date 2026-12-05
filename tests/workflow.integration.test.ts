@@ -113,6 +113,9 @@ describe.skipIf(process.env.RUN_DB_TESTS !== '1')(
       if (ambulanceId)
         await db.ambulance.delete({ where: { id: ambulanceId } });
       if (hospitalId) await db.hospital.delete({ where: { id: hospitalId } });
+      await db.planningRun.deleteMany({
+        where: { actorId: { in: Object.values(users).map((u) => u.id) } },
+      });
       await db.user.deleteMany({
         where: { id: { in: Object.values(users).map((u) => u.id) } },
       });
@@ -416,6 +419,43 @@ describe.skipIf(process.env.RUN_DB_TESTS !== '1')(
       expect((await commit()).status).toBe(409);
       await finish(id);
       expect((await post('crew', '/telemetry/stop')).status).toBe(200);
+    });
+    it('evaluates persistent scenarios without changing live incidents, crews or beds', async () => {
+      const before = await db.hospitalResource.findUniqueOrThrow({
+        where: { id: resourceId },
+      });
+      const active = await db.emergencyIncident.count();
+      const input = {
+        name: `Scenario ${fixture}`,
+        latitude: 48.8566,
+        longitude: 2.3522,
+        count: 5,
+        radius: 2,
+        seed: 1,
+        closedResources: [],
+      };
+      expect((await post('citizen', '/planning', input)).status).toBe(403);
+      expect(
+        (await post('command', '/planning', { ...input, count: 50 })).status,
+      ).toBe(400);
+      const result = await post('command', '/planning', input);
+      expect(result.status, JSON.stringify(result.body)).toBe(201);
+      expect(result.body.data.kind).toBe('hypothetical');
+      expect(result.body.data.problem.incidents).toHaveLength(5);
+      expect(
+        (await agents.command.get('/planning')).body.some(
+          (r: { id: string }) => r.id === result.body.id,
+        ),
+      ).toBe(true);
+      expect(await db.emergencyIncident.count()).toBe(active);
+      const after = await db.hospitalResource.findUniqueOrThrow({
+        where: { id: resourceId },
+      });
+      expect([after.available, after.reserved, after.occupied]).toEqual([
+        before.available,
+        before.reserved,
+        before.occupied,
+      ]);
     });
     async function socketFor(who?: string) {
       const socket = connect(address, {
