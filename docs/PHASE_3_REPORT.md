@@ -1,0 +1,15 @@
+# Intelligent dispatch and live mapping checkpoint
+
+Implemented real OpenStreetMap tiles, explicit Nominatim search, OSRM road routing, map selection, browser geolocation with actionable errors, owner-authenticated crew GPS updates, accuracy/timestamps, stale-position exclusion, registered hospital capabilities and joint OR-Tools CP-SAT allocation. The solver prioritizes operator-set urgency while respecting ambulance uniqueness, compatible hospital capability and bed capacity. NetworkX reports connectivity. Recommendations require operator review and a one-use short-lived server token; the snapshot is revalidated and allocations commit atomically.
+
+Live mode excludes sample ambulances, hospitals and sample-account incidents. Existing history is preserved. The requested existing account was granted Command Center access. Vehicle and hospital registration accept user-supplied actual details. Capacity management follows in the hospital checkpoint.
+
+Actual checks: TypeScript production build passed; lint passed after moving Python imports; nine PostgreSQL workflow tests passed, including fresh owner GPS, stale/duplicate fix rejection, real FastAPI optimization, one-use commit and previous concurrency tests. Eight foundation tests and seven Python tests passed. A constructed greedy trap proves the joint solver allocates two incidents where the baseline allocates one; no fabricated performance benchmark is reported.
+
+Live external checks passed: Nominatim returned places, an OSM image tile returned 200 and OSRM returned 229 geometry points / 6,202 metres for two public Bengaluru landmarks. The browser displayed actual map tiles, returned five address-search results and populated the selected address's coordinates. The command UI correctly returned zero assignments when there were zero live crews and hospitals.
+
+Device GPS verification remains open: the embedded browser's actual getCurrentPosition request timed out. No fake GPS override was used. Device/browser Location Services must supply a fix; code cannot manufacture a genuine location. Address/map selection remains functional. Continuous tracking API behavior is covered with explicit test fixtures, not claimed as physical device movement verification.
+
+All components are free software. Public OSM/OSRM endpoints have usage policies, limits and no service guarantee. Searches are explicit, cached and globally limited to one request per second; tiles retain attribution and are not prefetched for offline use. Routing failures produce an unavailable state, never a fabricated route or ETA. No paid API keys are required.
+
+Follow-up device check: Chrome Incognito requested location permission. After granting one-time access and retrying, the actual device returned a current position with ±35 m accuracy; the browser populated the map and coordinate fields. No location override was used. Precise coordinates are not included in this report. Continuous movement and two-device consultation media remain separate unverified checks.
