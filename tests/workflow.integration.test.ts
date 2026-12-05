@@ -1004,6 +1004,15 @@ describe.skipIf(process.env.RUN_DB_TESTS !== '1')(
           reject(new Error('Anonymous connection accepted')),
         );
       });
+      for (const who of ['citizen', 'command', 'other']) {
+        const session = await request(app)
+          .get('/api/auth/get-session')
+          .set('Cookie', users[who].cookie);
+        expect(
+          session.body?.user?.id,
+          `${who} fixture session before live connection`,
+        ).toBe(users[who].id);
+      }
       const owner = await socketFor('citizen');
       const command = await socketFor('command');
       const unrelated = await socketFor('other');
