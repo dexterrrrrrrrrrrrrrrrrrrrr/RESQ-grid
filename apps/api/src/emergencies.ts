@@ -1,3 +1,4 @@
+import { createCapacityReviewRouter } from './capacity-review.js';
 import { createCoordinationRouter } from './coordination.js';
 import { createVitalsRouter } from './vitals.js';
 import { createTrackingRouter } from './tracking.js';
@@ -250,6 +251,7 @@ export function createEmergencyRouter(
   router.use(
     [
       '/incidents',
+      '/capacity-reviews',
       '/sos',
       '/reports',
       '/network',
@@ -302,6 +304,7 @@ export function createEmergencyRouter(
   router.use(
     createCoordinationRouter(db, publish, includeSynthetic, publishNetwork),
   );
+  router.use(createCapacityReviewRouter(db, publish, includeSynthetic));
   router.use(createVitalsRouter(db, publish));
   router.use(createTrackingRouter(db));
   router.use(createSosAssistantRouter());

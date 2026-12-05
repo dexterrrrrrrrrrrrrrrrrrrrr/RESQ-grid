@@ -157,3 +157,7 @@ Verified on 5 December 2026: 11 targeted unit/integration tests, frontend build,
 ## Response coordination and hospital readiness
 
 Command response pages now provide delayed-response escalations with saved review acknowledgements and explicitly reviewed replacement of delayed, unaccepted crews. Assigned response details include four measured-vitals trend charts. The receiving hospital can maintain a versioned bed, clinician, equipment and arrival-instructions checklist; the assigned crew and command can read it. See [workflow, safeguards and local verification](docs/RESPONSE_COORDINATION.md). These additions require the checked-in database migrations; they do not enable HAPI FHIR or change bed counts through the readiness checklist.
+
+### Competing-arrival second opinion
+
+The receiving hospital can request an independent capacity review when another critical arrival is reported. Command can record a clinician-coordinated plan and review matching alternative hospitals. The first patient’s bed remains reserved; a proposed alternative is not a new booking or completed transfer. Open the active response → **Competing arrival · second opinion**. Command sees **Hospital second-opinion requests** in its response workspace. See [capacity review details](docs/CAPACITY_SECOND_OPINION.md).

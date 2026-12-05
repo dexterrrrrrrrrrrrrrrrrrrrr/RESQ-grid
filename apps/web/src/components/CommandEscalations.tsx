@@ -1,3 +1,4 @@
+import { CapacityReviewQueue } from './CapacityReview';
 import { useState } from 'react';
 import { EscalationFeedSchema, ReassignmentOptionsSchema } from '@resq/shared';
 import type { z } from 'zod';
@@ -40,83 +41,88 @@ export function CommandEscalations({
     }
   }
   return (
-    <section
-      className="workspace-card settings-card"
-      aria-label="Command response escalations"
-    >
-      <h2>Response escalations</h2>
-      <p>
-        Review dispatch, crew acceptance and hospital confirmation delays after
-        2 minutes, plus missing or stale crew GPS. Acknowledging an alert
-        records review; it does not resolve the underlying delay.
-      </p>
-      {(error || failure) && (
-        <p role="alert" className="form-error">
-          {failure || error}
+    <>
+      <CapacityReviewQueue onSelect={onSelect} />
+      <section
+        className="workspace-card settings-card"
+        aria-label="Command response escalations"
+      >
+        <h2>Response escalations</h2>
+        <p>
+          Review dispatch, crew acceptance and hospital confirmation delays
+          after 2 minutes, plus missing or stale crew GPS. Acknowledging an
+          alert records review; it does not resolve the underlying delay.
         </p>
-      )}
-      {disconnected && (
-        <p role="status">
-          Connection interrupted. Displayed alerts may be stale.
-        </p>
-      )}
-      {notice && <p role="status">{notice}</p>}
-      {data && (
-        <>
-          <p>
-            {data.alerts.length} active reminders · Checked{' '}
-            {new Date(data.checkedAt).toLocaleTimeString()}
+        {(error || failure) && (
+          <p role="alert" className="form-error">
+            {failure || error}
           </p>
-          {data.limited && (
+        )}
+        {disconnected && (
+          <p role="status">
+            Connection interrupted. Displayed alerts may be stale.
+          </p>
+        )}
+        {notice && <p role="status">{notice}</p>}
+        {data && (
+          <>
             <p>
-              Showing the first 200 active responses ordered by priority and
-              age. Additional responses may need review.
+              {data.alerts.length} active reminders · Checked{' '}
+              {new Date(data.checkedAt).toLocaleTimeString()}
             </p>
-          )}
-          {!data.alerts.length && (
-            <p>No active response currently crosses these review thresholds.</p>
-          )}
-          <ul>
-            {data.alerts.map((a) => (
-              <li key={`${a.incidentId}:${a.kind}`}>
-                <h3>
-                  #{a.incidentId.slice(0, 8).toUpperCase()} · {a.reason}
-                </h3>
-                <p>Since {new Date(a.since).toLocaleString()}</p>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => onSelect(a.incidentId)}
-                >
-                  Open response
-                </Button>
-                {a.acknowledgedAt ? (
-                  <p>
-                    Reviewed by {a.acknowledgedBy} ·{' '}
-                    {new Date(a.acknowledgedAt).toLocaleString()}
-                  </p>
-                ) : (
+            {data.limited && (
+              <p>
+                Showing the first 200 active responses ordered by priority and
+                age. Additional responses may need review.
+              </p>
+            )}
+            {!data.alerts.length && (
+              <p>
+                No active response currently crosses these review thresholds.
+              </p>
+            )}
+            <ul>
+              {data.alerts.map((a) => (
+                <li key={`${a.incidentId}:${a.kind}`}>
+                  <h3>
+                    #{a.incidentId.slice(0, 8).toUpperCase()} · {a.reason}
+                  </h3>
+                  <p>Since {new Date(a.since).toLocaleString()}</p>
                   <Button
                     type="button"
-                    disabled={busy || !!error || disconnected}
-                    onClick={() => void acknowledge(a)}
+                    variant="outline"
+                    onClick={() => onSelect(a.incidentId)}
                   >
-                    Acknowledge review
+                    Open response
                   </Button>
-                )}
-                {a.kind === 'CREW_WAIT' && (
-                  <ReplacementCrew
-                    key={a.occurrence}
-                    incidentId={a.incidentId}
-                    onChanged={refresh}
-                  />
-                )}
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-    </section>
+                  {a.acknowledgedAt ? (
+                    <p>
+                      Reviewed by {a.acknowledgedBy} ·{' '}
+                      {new Date(a.acknowledgedAt).toLocaleString()}
+                    </p>
+                  ) : (
+                    <Button
+                      type="button"
+                      disabled={busy || !!error || disconnected}
+                      onClick={() => void acknowledge(a)}
+                    >
+                      Acknowledge review
+                    </Button>
+                  )}
+                  {a.kind === 'CREW_WAIT' && (
+                    <ReplacementCrew
+                      key={a.occurrence}
+                      incidentId={a.incidentId}
+                      onChanged={refresh}
+                    />
+                  )}
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </section>
+    </>
   );
 }
 function ReplacementCrew({
