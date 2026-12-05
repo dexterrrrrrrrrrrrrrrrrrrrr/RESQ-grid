@@ -1,3 +1,9 @@
+import {
+  SosDetails,
+  IncidentTranslation,
+  emptySosText,
+} from '../components/SosDetails';
+import { TrustedTracking } from '../components/TrustedTracking';
 import { ResponseSyncStatus } from '../components/ResponseSyncStatus';
 import { IncidentMessages } from '../components/IncidentMessages';
 import { AssignmentReadiness } from '../components/AssignmentReadiness';
@@ -460,6 +466,14 @@ export function CareWorkspace({ section = 'overview' }: { section?: string }) {
                     </span>
                   </div>
                 </div>
+                <IncidentTranslation incident={detail} />
+                {user.role === 'CITIZEN' && (
+                  <TrustedTracking
+                    key={`tracking:${detail.id}:${user.id}`}
+                    incidentId={detail.id}
+                    closed={terminal(detail.status)}
+                  />
+                )}
                 <IncidentRoute incident={detail} />
                 {user.role === 'COMMAND' && detail.status === 'REQUESTED' && (
                   <RequirementEditor
@@ -761,7 +775,13 @@ function RequestDialog({
   const dialog = useRef<HTMLDialogElement>(null);
   const requestKey = useRef(crypto.randomUUID());
   const [location, setLocation] = useState<LocationPoint | null>(null);
-  const [description, setDescription] = useState('');
+  const [sosText, setSosText] = useState(emptySosText);
+  const setDescription = (description: string) =>
+    setSosText((previous) => ({
+      ...previous,
+      description,
+      englishTranslation: null,
+    }));
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -770,10 +790,12 @@ function RequestDialog({
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError('');
-    const data = new FormData(event.currentTarget);
     const parsed = CreateIncidentSchema.safeParse({
       requestKey: requestKey.current,
-      description: data.get('description'),
+      ...sosText,
+      description:
+        sosText.description.trim() ||
+        'Emergency assistance requested. No further details provided.',
       location: location?.name,
       latitude: location?.latitude,
       longitude: location?.longitude,
@@ -817,20 +839,13 @@ function RequestDialog({
           Tell your connected response team what happened and where to find you.
           This app does not replace your local emergency telephone service.
         </p>
-        <VoiceSos hasLocation={!!location} onUse={setDescription} />
-        <label>
-          What happened?
-          <textarea
-            name="description"
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            rows={3}
-            minLength={5}
-            maxLength={500}
-            required
-            placeholder="Describe the situation and the help you need."
-          />
-        </label>
+        <SosDetails value={sosText} onChange={setSosText} disabled={busy} />
+        <VoiceSos
+          key={sosText.sourceLanguage}
+          language={sosText.sourceLanguage}
+          hasLocation={!!location}
+          onUse={setDescription}
+        />
         <LocationPicker value={location} onChange={setLocation} />
         {error && (
           <div className="form-error" role="alert">

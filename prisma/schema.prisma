@@ -177,6 +177,9 @@ model EmergencyIncident {
   requirement   String                   @default("GENERAL")
   decision      String?
   description   String
+  sourceLanguage String @default("en-IN")
+  englishTranslation String?
+  trackingLinks TrackingLink[]
   location      String
   latitude      Float
   longitude     Float
@@ -360,4 +363,16 @@ model MessageAcknowledgement {
   createdAt DateTime @default(now())
 
   @@unique([messageId, userId])
+}
+
+model TrackingLink {
+  shareLocation Boolean @default(false)
+  id String @id @default(uuid())
+  incidentId String
+  incident EmergencyIncident @relation(fields:[incidentId], references:[id], onDelete:Cascade)
+  tokenHash String @unique
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+  revokedAt DateTime?
+  @@index([incidentId, expiresAt])
 }
