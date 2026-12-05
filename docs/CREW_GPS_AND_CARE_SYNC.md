@@ -1,0 +1,11 @@
+# Crew GPS and care synchronization
+
+Crew location capture now belongs to the signed-in workspace rather than the overview page. Explicitly starting sharing keeps the same watcher across map, assignment, consultation and account navigation. The workspace banner shows whether capture is active and the last server-confirmed fix, with its time and accuracy. Signing out or leaving the workspace stops capture. Reloading requires explicit sharing again. Backgrounding or locking a phone may pause browser GPS; this does not promise native background tracking.
+
+Telemetry is serialized with stop requests. Late callbacks cannot restart capture or mark an unacknowledged location as saved. Temporary device timeouts keep retrying; permission denial stops capture. Dispatch still requires a fresh server-received fix and real eligible resources.
+
+Hospital care and crew handovers refresh on authorized live events, focus and a 15-second fallback. Doctor-directory changes now publish network updates. Unfinished clinical text and doctor choices are preserved if a newer record arrives. The save remains tied to its original version and is blocked until the author reviews and explicitly loads the latest saved record. Failed doctor submissions preserve the entered details. Failed refreshes are visibly marked; a saved action is distinguished from a failed subsequent refresh.
+
+Verification: ten focused regression tests cover tracker lifecycle, route navigation through the actual portal layout, server receipts, late fixes, stop ordering, permission loss and clinical draft conflicts. Device coordinates in these tests are simulated; these checks do not prove physical phone movement or successful two-device media. See PRIVATE_PHONE_TESTING.md for the prepared private setup and remaining checks.
+
+Final checks: 111 JavaScript/TypeScript tests and seven Python tests passed, including the delayed-response regression. Build, type checks, lint and formatting passed. Live app journey, authenticated crew-to-command synchronization and service readiness passed through the actual website proxy using isolated disposable fixtures. The private certificate chain verifies successfully. Wi-Fi access is still disabled.

@@ -74,6 +74,12 @@ AI drafting runs on this Mac using free Ollama + NVIDIA Nemotron. Install [Ollam
 
 The model extracts quoted facts and a reported landmark. Server checks reject details absent from the transcript. It cannot diagnose, choose urgency, set coordinates or dispatch a crew. Users must check for omitted details too. There are no model tool calls or autonomous clinical agents. See [voice and sync verification](docs/VOICE_SOS_AND_SYNC.md) for actual checks and remaining physical-device checks.
 
+## Understand a lab report
+
+Citizen → Health records accepts English PDF, PNG/JPEG and UTF-8 text lab reports (5 MB, up to 5 pages). PDF.js and locally served Tesseract read files in the browser; users review the extracted text before consenting to local Nemotron extraction. Each finding includes its exact source quote, a plain-language test description, a clinician question and a MedlinePlus link. Comparisons use only clear two-sided ranges printed in the report; ambiguous entries require manual review. This does not diagnose conditions or recommend medicines.
+
+The existing `npm run ai:setup` prepares the free local model. Report reading assets are prepared automatically by the normal start/build scripts. No cloud AI or paid report service is used. Saving is off by default. Optional saved text/explanations are account-scoped in PostgreSQL and can be reopened/deleted; original files are never stored and health reports are excluded from offline storage. Local database administrators can access saved text. See [report implementation and verification](docs/MEDICAL_REPORT_EXPLANATIONS.md).
+
 ## Free components and limits
 
 No paid subscription, paid API, proprietary map key or hosted video account is required. Maps use Leaflet + OpenStreetMap tiles, explicit cached Nominatim search and OSRM routing. Optimization runs locally with OR-Tools and NetworkX. Data uses PostgreSQL/Prisma; offline storage uses IndexedDB/Dexie; consultations use WebRTC/Socket.IO and optional free coturn software.
@@ -91,6 +97,7 @@ npm test
 # With services running:
 npm run verify:live
 npm run verify:maps
+npm run verify:reports
 npm run db:check
 npm run test:auth
 npm run test:workflow
@@ -107,8 +114,14 @@ Integration tests create isolated fixture accounts/resources and clean up their 
 - `prisma`: schema, checked migrations, booking/capacity constraints.
 - `scripts`: macOS setup, supervisor, database, verification, offline build and optional relay configuration.
 
-To use an existing dedicated PostgreSQL database, set `LOCAL_DATABASE=0` and a private `DATABASE_URL`, then run migrations. The embedded package wrapper carries a beta version tag and is a local development convenience. Lockfiles pin JavaScript and Python dependencies. The `effect` override is a security patch for a Prisma dependency. Production hosting is not configured. Health-record report processing, recovery/nutrition and later integration work are reserved for the event. There is no Judge Evidence Console.
+To use an existing dedicated PostgreSQL database, set `LOCAL_DATABASE=0` and a private `DATABASE_URL`, then run migrations. The embedded package wrapper carries a beta version tag and is a local development convenience. Lockfiles pin JavaScript and Python dependencies. The `effect` override is a security patch for a Prisma dependency. Production hosting is not configured. Recovery/nutrition and later integration work are reserved for the event. There is no Judge Evidence Console.
 
 ### Video consultation and private phone checks
 
 Assigned teams can open **Video consultation** from either staff workspace. See [call verification and device limits](docs/VIDEO_CONSULTATION_CHECK.md) and [private phone-testing preparation](docs/PRIVATE_PHONE_TESTING.md). `npm run phone:check` checks local readiness without publishing anything. No public phone link or TURN relay is active.
+
+### Response messages
+
+Each authorized request now includes a persistent citizen/command/assigned-team conversation, with explicit send confirmation, live updates, safe duplicate retries and older-message pagination. Closed responses are read-only. No external messaging provider is used. See [request messaging and actual verification](docs/REQUEST_MESSAGES.md).
+
+Private one-phone-and-Mac testing can be prepared without opening network access. See [private phone testing](docs/PRIVATE_PHONE_TESTING.md). Crew sharing now survives navigation within the workspace, and live care updates preserve unfinished handover drafts; see [GPS and care synchronization](docs/CREW_GPS_AND_CARE_SYNC.md).
