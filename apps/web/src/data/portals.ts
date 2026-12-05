@@ -62,7 +62,7 @@ export const portals: Record<Role, PortalConfig> = {
         icon: FileHeart,
         title: 'Your health, in one place',
         description:
-          'Secure report storage and your care history are coming soon. No records have been uploaded.',
+          'Read lab reports, review the original evidence and save patient-friendly explanations.',
       },
     ],
   },
