@@ -26,6 +26,7 @@ model User {
   name          String
   email         String                   @unique
   synthetic     Boolean                  @default(false)
+  isAnonymous   Boolean                  @default(false)
   emailVerified Boolean                  @default(false)
   image         String?
   role          Role                     @default(CITIZEN)
