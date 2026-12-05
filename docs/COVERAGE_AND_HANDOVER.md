@@ -30,3 +30,28 @@ The server requires the signed-in receiving hospital and an arrived journey with
 - Command screen calculation was checked in the browser against the running server. It truthfully reported no registered live resources and the existing request awaiting dispatch. Existing user requests were preserved.
 - Production build, type checking, lint, formatting and database/schema comparison passed. Production dependency audit reported zero vulnerabilities.
 - Physical camera scanning across devices has not been verified. Existing two-device video/network traversal limitations remain unchanged.
+
+## Ambulance location fix and walkthrough
+
+The vehicle registration endpoint now converts an explicitly saved former sample vehicle into a live registered vehicle. Previously it retained its sample flag, disappeared from the live network and left the sharing button disabled even after a successful save. No GPS coordinate is invented during registration.
+
+Crew tracking now requests an immediate device location with desktop-compatible accuracy, keeps trying after transient timeouts/unavailability, requests a fresh fix every 45 seconds while parked, and stops on permission denial or an explicit stop. In-flight saves and stop messages are serialized so a late save cannot undo a stop. Late callbacks cannot update a stopped session. The UI distinguishes finding a location from a server-confirmed saved location. Navigation away from this page or closing it stops its tracking session; reopen the crew controls and share again when needed. This is foreground browser tracking, not background mobile tracking.
+
+Actual Chrome verification on November 30: saved the user's existing entered vehicle registration, observed the sharing button become enabled, then acquired and saved a real device position with approximately ±90 m reported accuracy. A direct PostgreSQL check confirmed a non-synthetic registered vehicle and the saved location timestamp/accuracy without printing coordinates. The QR instructions are now visible on ambulance overview and assignment pages even before an active assignment exists. Code generation remains gated to a confirmed hospital journey.
+
+Final checks: 49 JavaScript/TypeScript tests plus 7 Python tests passed (56 total), production build/type checks/lint passed. Added regression coverage for registering a former sample vehicle and tracking retries, denied permissions, stationary refresh and late callbacks.
+
+Walkthrough sequence:
+
+1. Command invites the crew and hospital's registered emails through Team access. Each teammate claims their invite in My account and signs in again.
+2. Hospital registers its actual facility/capabilities on Overview, then sets its real operational bed total in Patient care or Care resources.
+3. Crew saves its actual registration and availability, selects Share live crew location, grants browser/macOS location access if needed, and waits for Location saved with a current time and reported accuracy.
+4. Citizen selects Request help, enters the situation and actual location, then sends. Command sees the request; existing user requests should be preserved.
+5. Command reviews priority/required capability, calculates a dispatch plan and applies reviewed assignments, or uses Assign nearest team. Compatible capacity and fresh crew location are required; the hospital bed is reserved atomically.
+6. Crew opens its assignment and selects Accept assignment, Start response and Arrived at scene. Hospital opens Incoming patients and confirms the same request. Crew and receiving hospital can join the consultation for that request; physical two-device media/network traversal is still unverified.
+7. Crew selects Start hospital journey. In Patient handover, save relevant notes and select Create new handover QR. The actual QR appears here, expires in five minutes, and can be reissued. There is no QR for an unassigned patient.
+8. Crew marks Arrived at hospital. Hospital opens Patient care, scans or pastes the crew code, and selects Acknowledge handover. Admission remains separate: Incoming patients → the arrived request → Admit patient & complete.
+9. Hospital assigns its doctor/updates care and later uses Discharge & release bed. Verify history and availability update. Command can review Coverage & readiness after no requests await dispatch; it needs real recent demand, registered posts and idle crews with fresh GPS.
+10. Offline & sync is opt-in on each trusted device. It supports cached response information and queued SOS/status updates. QR handover, dispatch and capacity changes require a live server. Disaster planning is explicitly hypothetical and never modifies live requests or beds. Citizen medical records remain marked Coming soon.
+
+Use each role's own signed-in browser profile/session. All current links are local to this Mac; a phone cannot use its own localhost address to reach this installation. Reliable cross-network video still needs relay infrastructure.
