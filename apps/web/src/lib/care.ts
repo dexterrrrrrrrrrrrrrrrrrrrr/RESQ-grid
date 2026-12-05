@@ -1,3 +1,4 @@
+import { saveSnapshot, readSnapshot } from './offline';
 import { useCallback, useEffect, useState } from 'react';
 import { io } from 'socket.io-client';
 import {
@@ -7,7 +8,7 @@ import {
   type Network,
 } from '@resq/shared';
 import { useSession } from './session';
-import { api, HttpError } from './api';
+import { api, HttpError, NetworkError } from './api';
 export function useCare() {
   const { user, setUser } = useSession();
   const role = user?.role;
@@ -30,8 +31,26 @@ export function useCare() {
       ]);
       setIncidents(IncidentListSchema.parse(requests));
       setNetwork(NetworkSchema.parse(resources));
+      if (user)
+        await saveSnapshot(
+          user,
+          IncidentListSchema.parse(requests),
+          NetworkSchema.parse(resources),
+        );
       setError('');
     } catch (err) {
+      const cached =
+        err instanceof NetworkError && userId
+          ? await readSnapshot(userId).catch(() => null)
+          : null;
+      if (cached) {
+        setIncidents(cached.incidents);
+        setNetwork(cached.network);
+        setError(
+          `Offline information saved ${new Date(cached.savedAt).toLocaleString()}. Availability may have changed.`,
+        );
+        return;
+      }
       if (err instanceof HttpError && err.status === 401) setUser(null);
       else
         setError(
@@ -40,7 +59,7 @@ export function useCare() {
     } finally {
       setLoading(false);
     }
-  }, [role, setUser]);
+  }, [role, setUser, userId, user]);
   useEffect(() => {
     if (!userId) return;
     void refresh();
@@ -54,7 +73,9 @@ export function useCare() {
     socket.on('incident:changed', () => {
       void refresh();
     });
+    const timer = setInterval(() => void refresh(), 15000);
     return () => {
+      clearInterval(timer);
       socket.disconnect();
     };
   }, [userId, refresh]);
