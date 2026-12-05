@@ -1,5 +1,5 @@
-import { watchCrewLocation } from '../lib/crew-location';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useCrewLocation } from './CrewLocationProvider';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
   RouteSchema,
   type Incident,
@@ -7,11 +7,7 @@ import {
   type Role,
 } from '@resq/shared';
 import { api } from '../lib/api';
-import {
-  locationAvailable,
-  locationError,
-  type LocationPoint,
-} from '../lib/location';
+import { type LocationPoint } from '../lib/location';
 import { Button } from './ui/button';
 import { LocationPicker } from './LocationPicker';
 import { MapPanel } from './MapPanel';
@@ -44,129 +40,18 @@ export function LiveOperations({
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
-  const [sharing, setSharing] = useState(false);
-  const [fix, setFix] = useState('');
+  const {
+    sharing,
+    fix: locationFix,
+    error: locationFailure,
+    start,
+    stop: stopLocation,
+  } = useCrewLocation();
+  const fix = locationFix
+    ? `Location saved ${new Date(locationFix.timestamp).toLocaleTimeString()} · ±${Math.round(locationFix.accuracy)} m`
+    : '';
   const [plan, setPlan] = useState<Recommendation | null>(null);
   const [point, setPoint] = useState<LocationPoint | null>(null);
-  const tracker = useRef<(() => void) | null>(null);
-  const generation = useRef(0);
-  const last = useRef(0);
-  const lastSaved = useRef(0);
-  const pending = useRef(false);
-  const requests = useRef<Promise<void>>(Promise.resolve());
-  function send(path: string, body: unknown = {}) {
-    const request = requests.current.then(() =>
-      api(path, {
-        method: 'POST',
-        body: JSON.stringify(body),
-        keepalive: true,
-      }),
-    );
-    requests.current = request.then(
-      () => {},
-      () => {},
-    );
-    return request;
-  }
-  const stop = () => {
-    generation.current++;
-    tracker.current?.();
-    tracker.current = null;
-    setSharing(false);
-    void send('/telemetry/stop')
-      .then(() => refresh())
-      .catch((e) =>
-        setError(`Could not confirm sharing stopped: ${e.message}`),
-      );
-  };
-  useEffect(
-    () => () => {
-      generation.current++;
-      const wasTracking = tracker.current !== null;
-      tracker.current?.();
-      tracker.current = null;
-      if (wasTracking) {
-        // Serialize stop after an in-flight fix, so a late save cannot re-enable sharing.
-        requests.current = requests.current
-          .then(() =>
-            api('/telemetry/stop', {
-              method: 'POST',
-              body: '{}',
-              keepalive: true,
-            }),
-          )
-          .then(
-            () => {},
-            () => {},
-          );
-      }
-    },
-    [],
-  );
-  function start() {
-    setError('');
-    try {
-      locationAvailable();
-    } catch (e) {
-      setError((e as Error).message);
-      return;
-    }
-    if (tracker.current) return;
-    const session = ++generation.current;
-    last.current = 0;
-    setFix('');
-    setSharing(true);
-    tracker.current = watchCrewLocation(
-      navigator.geolocation,
-      (p) => {
-        if (
-          generation.current !== session ||
-          pending.current ||
-          Date.now() - last.current < 5000 ||
-          p.timestamp <= lastSaved.current
-        )
-          return;
-        if (p.timestamp < Date.now() - 60000) {
-          setError(
-            'The device returned an old location. Waiting for a fresh fix…',
-          );
-          return;
-        }
-        pending.current = true;
-        last.current = Date.now();
-        void send('/telemetry', {
-          latitude: p.coords.latitude,
-          longitude: p.coords.longitude,
-          accuracy: p.coords.accuracy,
-          timestamp: new Date(p.timestamp).toISOString(),
-        })
-          .then(() => {
-            lastSaved.current = p.timestamp;
-            if (generation.current !== session) return;
-            setFix(
-              `Location saved ${new Date(p.timestamp).toLocaleTimeString()} · ±${Math.round(p.coords.accuracy)} m`,
-            );
-            setError('');
-            return refresh();
-          })
-          .catch((e) => {
-            if (generation.current === session) setError(e.message);
-          })
-          .finally(() => {
-            pending.current = false;
-          });
-      },
-      (e, fatal) => {
-        if (generation.current !== session) return;
-        setError(
-          fatal
-            ? locationError(e)
-            : 'Your device has not returned a location yet. Retrying automatically. Check browser location permission and macOS Location Services.',
-        );
-        if (fatal) stop();
-      },
-    );
-  }
   async function run(path: string, body: unknown = {}) {
     setBusy(true);
     setError('');
@@ -322,7 +207,9 @@ export function LiveOperations({
             <div className="tracking-controls">
               <Button
                 type="button"
-                onClick={sharing ? stop : start}
+                onClick={
+                  sharing ? () => void stopLocation().catch(() => {}) : start
+                }
                 disabled={!network.ambulances.length}
               >
                 {sharing ? 'Stop sharing location' : 'Share live crew location'}
@@ -375,9 +262,9 @@ export function LiveOperations({
               </form>
             </details>
           ))}
-        {error && (
+        {(error || (role === 'AMBULANCE' && locationFailure)) && (
           <div className="form-error" role="alert">
-            {error}
+            {error || locationFailure}
           </div>
         )}
         {notice && (
