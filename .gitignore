@@ -1,0 +1,17 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+.venv/
+.local/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+*.pyc
+coverage/
+*.log
+.DS_Store
+*.pem
+*.key
+apps/api/src/generated/

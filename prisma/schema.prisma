@@ -1,0 +1,14 @@
+generator client {
+  provider = "prisma-client"
+  output = "../apps/api/src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// Foundation marker only. Domain models belong to Phase 2.
+model FoundationCheck {
+  id        String   @id
+  createdAt DateTime @default(now())
+}
