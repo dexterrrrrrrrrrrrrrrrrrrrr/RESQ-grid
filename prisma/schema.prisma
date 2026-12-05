@@ -32,6 +32,7 @@ model User {
   role          Role                     @default(CITIZEN)
   createdAt     DateTime                 @default(now())
   updatedAt     DateTime                 @updatedAt
+  medicalReports MedicalReport[]
   sessions      Session[]
   accounts      Account[]
   patient       Patient?
@@ -334,4 +335,16 @@ model IncidentMessage {
   createdAt DateTime @default(now())
   @@unique([incidentId,senderId,clientKey])
   @@index([incidentId,createdAt,id])
+}
+
+model MedicalReport {
+  id String @id @default(uuid())
+  ownerId String
+  owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  title String
+  text String
+  analysis Json
+  createdAt DateTime @default(now())
+
+  @@index([ownerId, createdAt])
 }
