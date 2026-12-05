@@ -3104,3 +3104,309 @@ textarea::placeholder {
   border-radius: 10px;
   background: #14252d;
 }
+
+.attention-panel {
+  margin-bottom: 24px;
+}
+.attention-content {
+  padding: 0 22px 20px;
+}
+.attention-content > p {
+  font-size: 0.86rem;
+  color: var(--muted, #64717b);
+  line-height: 1.6;
+}
+.attention-content ul {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0 0;
+  display: grid;
+  gap: 8px;
+}
+.attention-content button {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+  width: 100%;
+  border: 1px solid #ead3a4;
+  border-radius: 10px;
+  background: #fff9ed;
+  padding: 14px;
+  color: #694b19;
+  cursor: pointer;
+}
+.attention-content button:focus-visible {
+  outline: 3px solid #26786b;
+  outline-offset: 2px;
+}
+.attention-content button span {
+  font-size: 0.86rem;
+  line-height: 1.5;
+}
+.attention-content button small {
+  text-decoration: underline;
+}
+.request-filters {
+  padding: 0 20px 18px;
+  display: grid;
+  gap: 10px;
+  border-bottom: 1px solid #e5ebed;
+}
+.request-filters label {
+  font-size: 0.82rem;
+}
+.request-filters p {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--muted, #64717b);
+}
+
+.voice-sos {
+  margin: 18px 0;
+  padding: 18px;
+  border: 1px solid #b6d9d4;
+  border-radius: 12px;
+  background: #f0f8f6;
+}
+.voice-sos h3 {
+  margin-top: 0;
+  color: #176c61;
+}
+.voice-sos p {
+  font-size: 0.88rem;
+  line-height: 1.55;
+}
+.voice-sos .care-controls {
+  flex-wrap: wrap;
+}
+.voice-sos .checkbox-field {
+  font-size: 0.82rem;
+}
+.voice-draft {
+  background: white;
+  padding: 14px;
+  border-radius: 8px;
+  margin-top: 14px;
+}
+
+.sos-page {
+  min-height: 100dvh;
+  background: #f4f8f7;
+  color: #193c36;
+}
+.sos-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 22px 5%;
+  background: white;
+  border-bottom: 1px solid #dae6e3;
+}
+.sos-header > a:last-child {
+  font-size: 0.9rem;
+  text-decoration: underline;
+}
+.sos-main {
+  max-width: 760px;
+  margin: auto;
+  padding: 36px 20px 60px;
+}
+.sos-heading h1 {
+  font-size: clamp(2.3rem, 7vw, 3.4rem);
+  letter-spacing: -0.04em;
+  margin: 10px 0;
+  line-height: 1.15;
+}
+.sos-heading > p {
+  font-size: 1.1rem;
+  line-height: 1.6;
+}
+.sos-phone {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  padding: 16px 18px;
+  margin: 24px 0;
+  background: #fff6e8;
+  border: 1px solid #ecd4ad;
+  border-radius: 12px;
+  color: #644111;
+}
+.sos-phone svg {
+  flex-shrink: 0;
+  margin-top: 3px;
+}
+.sos-phone p {
+  margin: 0;
+  line-height: 1.6;
+}
+.sos-phone a {
+  font-weight: 800;
+  text-decoration: underline;
+  white-space: nowrap;
+}
+.sos-card {
+  padding: clamp(20px, 4vw, 32px);
+  border: 1px solid #d2e2dd;
+  background: white;
+  border-radius: 20px;
+  box-shadow: 0 12px 35px #193c3608;
+  display: grid;
+  gap: 16px;
+  margin: 20px 0;
+}
+.sos-card h2,
+.sos-card p {
+  margin: 0;
+  line-height: 1.55;
+}
+.sos-card h2 {
+  font-size: 1.5rem;
+}
+.sos-card button {
+  min-height: 48px;
+  gap: 9px;
+  font-size: 1rem;
+  white-space: normal;
+}
+.sos-card .sos-locate {
+  min-height: 60px;
+}
+.sos-location {
+  display: grid;
+  gap: 6px;
+  padding: 16px;
+  background: #eff7f4;
+  border-radius: 12px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.sos-location small {
+  font-size: 0.9rem;
+}
+.sos-description {
+  display: grid;
+  gap: 8px;
+  font-weight: 600;
+}
+.sos-description span {
+  font-weight: 400;
+}
+.sos-description textarea {
+  width: 100%;
+  padding: 13px;
+  border: 1px solid #b9cdc7;
+  border-radius: 10px;
+  font-size: 1rem;
+  line-height: 1.5;
+  resize: vertical;
+}
+.sos-card .sos-send {
+  position: sticky;
+  bottom: 0;
+  z-index: 4;
+  padding: 14px 0 8px;
+  background: white;
+  border-top: 1px solid #e3ebe8;
+}
+.sos-send .sos-send-button {
+  width: 100%;
+  min-height: 64px;
+  background: #b52b35;
+  color: white;
+  font-size: 1.35rem;
+  border-radius: 12px;
+}
+.sos-send .sos-send-button:hover {
+  background: #8f1e27;
+}
+.sos-send p {
+  font-size: 0.9rem;
+  margin-top: 10px;
+}
+.sos-reference {
+  overflow-wrap: anywhere;
+  font-size: 0.9rem;
+}
+.sos-receipt dl {
+  display: grid;
+  grid-template-columns: 100px 1fr;
+  gap: 10px;
+  margin: 0;
+}
+.sos-receipt dd {
+  margin: 0;
+  font-weight: 600;
+}
+.sos-timeline {
+  display: grid;
+  gap: 18px;
+  padding: 0 0 0 22px;
+  margin: 10px 0;
+}
+.sos-timeline li {
+  padding-left: 7px;
+  line-height: 1.6;
+}
+.sos-timeline li span,
+.sos-timeline time {
+  display: block;
+  font-size: 0.9rem;
+}
+.sos-privacy {
+  display: flex;
+  gap: 10px;
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+.sos-privacy svg {
+  flex-shrink: 0;
+  margin-top: 3px;
+}
+.install-app {
+  padding: 18px;
+  background: white;
+  border: 1px solid #d4e1dc;
+  border-radius: 12px;
+  line-height: 1.6;
+}
+.install-app summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.install-app p {
+  font-size: 0.95rem;
+}
+.landing-install {
+  max-width: 800px;
+  margin: 24px auto;
+  padding: 0 20px;
+}
+@media (max-width: 520px) {
+  .sos-header {
+    padding: 16px;
+    gap: 12px;
+  }
+  .sos-header > a:last-child {
+    max-width: 120px;
+    text-align: right;
+  }
+  .sos-main {
+    padding: 24px 14px 40px;
+  }
+  .sos-card {
+    border-radius: 15px;
+  }
+  .sos-page .location-picker .coordinate-fields {
+    grid-template-columns: 1fr;
+  }
+  .sos-page .voice-sos {
+    margin: 0;
+    padding: 14px;
+  }
+  .sos-page .care-controls {
+    flex-wrap: wrap;
+  }
+}

@@ -12,6 +12,7 @@
   },
   "scripts": {
     "setup": "node scripts/setup.mjs",
+    "ai:setup": "node scripts/ai-setup.mjs",
     "dev": "node scripts/dev.mjs",
     "dev:db": "node scripts/database.mjs",
     "build": "npm run build -w @resq/shared && npm run build -w @resq/api && npm run build -w @resq/web && node scripts/build-sw.mjs",
@@ -31,7 +32,10 @@
     "verify:journey": "tsx scripts/verify-journey.ts",
     "verify:maps": "tsx scripts/verify-maps.ts",
     "turn:config": "node scripts/turn-config.mjs",
-    "preview:product": "RESQ_PREVIEW=1 node scripts/dev.mjs"
+    "preview:product": "RESQ_PREVIEW=1 node scripts/dev.mjs",
+    "verify:voice": "tsx scripts/verify-voice.ts",
+    "verify:sync": "tsx scripts/verify-sync.ts",
+    "verify:app": "tsx scripts/verify-emergency-app.ts"
   },
   "dependencies": {
     "dotenv": "^16.5.0"

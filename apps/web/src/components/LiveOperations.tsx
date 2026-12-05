@@ -1,3 +1,4 @@
+import { watchCrewLocation } from '../lib/crew-location';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   RouteSchema,
@@ -47,33 +48,57 @@ export function LiveOperations({
   const [fix, setFix] = useState('');
   const [plan, setPlan] = useState<Recommendation | null>(null);
   const [point, setPoint] = useState<LocationPoint | null>(null);
-  const watch = useRef<number | null>(null);
-  const tracking = useRef(false);
-  const poll = useRef<ReturnType<typeof setInterval> | null>(null);
+  const tracker = useRef<(() => void) | null>(null);
+  const generation = useRef(0);
   const last = useRef(0);
+  const lastSaved = useRef(0);
   const pending = useRef(false);
+  const requests = useRef<Promise<void>>(Promise.resolve());
+  function send(path: string, body: unknown = {}) {
+    const request = requests.current.then(() =>
+      api(path, {
+        method: 'POST',
+        body: JSON.stringify(body),
+        keepalive: true,
+      }),
+    );
+    requests.current = request.then(
+      () => {},
+      () => {},
+    );
+    return request;
+  }
   const stop = () => {
-    tracking.current = false;
-    if (poll.current) clearInterval(poll.current);
-    poll.current = null;
-    if (watch.current !== null) {
-      navigator.geolocation.clearWatch(watch.current);
-      watch.current = null;
-    }
+    generation.current++;
+    tracker.current?.();
+    tracker.current = null;
     setSharing(false);
-    void api('/telemetry/stop', { method: 'POST', body: '{}' }).catch(() => {});
+    void send('/telemetry/stop')
+      .then(() => refresh())
+      .catch((e) =>
+        setError(`Could not confirm sharing stopped: ${e.message}`),
+      );
   };
   useEffect(
     () => () => {
-      tracking.current = false;
-      if (poll.current) clearInterval(poll.current);
-      if (watch.current !== null) {
-        navigator.geolocation.clearWatch(watch.current);
-        void api('/telemetry/stop', {
-          method: 'POST',
-          body: '{}',
-          keepalive: true,
-        }).catch(() => {});
+      generation.current++;
+      const wasTracking = tracker.current !== null;
+      tracker.current?.();
+      tracker.current = null;
+      if (wasTracking) {
+        // Serialize stop after an in-flight fix, so a late save cannot re-enable sharing.
+        requests.current = requests.current
+          .then(() =>
+            api('/telemetry/stop', {
+              method: 'POST',
+              body: '{}',
+              keepalive: true,
+            }),
+          )
+          .then(
+            () => {},
+            () => {},
+          );
       }
     },
     [],
@@ -86,60 +111,61 @@ export function LiveOperations({
       setError((e as Error).message);
       return;
     }
-    if (tracking.current) return;
-    tracking.current = true;
+    if (tracker.current) return;
+    const session = ++generation.current;
+    last.current = 0;
+    setFix('');
     setSharing(true);
-    const saveFix = (p: GeolocationPosition) => {
-      if (!tracking.current) return;
-      if (pending.current || Date.now() - last.current < 5000) return;
-      pending.current = true;
-      last.current = Date.now();
-      void api('/telemetry', {
-        method: 'POST',
-        body: JSON.stringify({
+    tracker.current = watchCrewLocation(
+      navigator.geolocation,
+      (p) => {
+        if (
+          generation.current !== session ||
+          pending.current ||
+          Date.now() - last.current < 5000 ||
+          p.timestamp <= lastSaved.current
+        )
+          return;
+        if (p.timestamp < Date.now() - 60000) {
+          setError(
+            'The device returned an old location. Waiting for a fresh fix…',
+          );
+          return;
+        }
+        pending.current = true;
+        last.current = Date.now();
+        void send('/telemetry', {
           latitude: p.coords.latitude,
           longitude: p.coords.longitude,
           accuracy: p.coords.accuracy,
           timestamp: new Date(p.timestamp).toISOString(),
-        }),
-      })
-        .then(() => {
-          setFix(
-            `GPS saved ${new Date(p.timestamp).toLocaleTimeString()} · ±${Math.round(p.coords.accuracy)} m`,
-          );
-          setError('');
-          return refresh();
         })
-        .catch((e) => setError(e.message))
-        .finally(() => {
-          pending.current = false;
-          if (!tracking.current)
-            void api('/telemetry/stop', {
-              method: 'POST',
-              body: '{}',
-              keepalive: true,
-            }).catch(() => {});
-        });
-    };
-    watch.current = navigator.geolocation.watchPosition(
-      saveFix,
-      (e) => {
-        setError(locationError(e));
-        stop();
+          .then(() => {
+            lastSaved.current = p.timestamp;
+            if (generation.current !== session) return;
+            setFix(
+              `Location saved ${new Date(p.timestamp).toLocaleTimeString()} · ±${Math.round(p.coords.accuracy)} m`,
+            );
+            setError('');
+            return refresh();
+          })
+          .catch((e) => {
+            if (generation.current === session) setError(e.message);
+          })
+          .finally(() => {
+            pending.current = false;
+          });
       },
-      { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 },
-    );
-    // Request a fresh device fix even when a parked vehicle has not moved.
-    poll.current = setInterval(() => {
-      if (tracking.current)
-        navigator.geolocation.getCurrentPosition(
-          saveFix,
-          (e) => {
-            if (tracking.current) setError(locationError(e));
-          },
-          { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 },
+      (e, fatal) => {
+        if (generation.current !== session) return;
+        setError(
+          fatal
+            ? locationError(e)
+            : 'Your device has not returned a location yet. Retrying automatically. Check browser location permission and macOS Location Services.',
         );
-    }, 45000);
+        if (fatal) stop();
+      },
+    );
   }
   async function run(path: string, body: unknown = {}) {
     setBusy(true);
@@ -299,12 +325,16 @@ export function LiveOperations({
                 onClick={sharing ? stop : start}
                 disabled={!network.ambulances.length}
               >
-                {sharing ? 'Stop sharing GPS' : 'Share live crew location'}
+                {sharing ? 'Stop sharing location' : 'Share live crew location'}
               </Button>
               <p>
                 {sharing
-                  ? 'Sharing while this page stays open. Only authorized response participants can see this location.'
-                  : 'Dispatch requires a GPS update within the last two minutes.'}
+                  ? fix
+                    ? 'Live location is reaching the server. Keep this page open; only authorized response participants can see it.'
+                    : 'Finding your device location… Sharing is confirmed only when a saved time appears below.'
+                  : network.ambulances.length
+                    ? 'Dispatch requires a location update within the last two minutes.'
+                    : 'Save your actual vehicle registration above to enable location sharing.'}
               </p>
               {fix && <p role="status">{fix}</p>}
             </div>
