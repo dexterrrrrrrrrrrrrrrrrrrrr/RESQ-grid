@@ -585,6 +585,12 @@ export function createEmergencyRouter(
           data: { reserved: { decrement: 1 }, occupied: { increment: 1 } },
         });
       }
+      if (canAdmit)
+        await tx.careRecord.upsert({
+          where: { incidentId: incident.id },
+          create: { incidentId: incident.id, admittedAt: new Date() },
+          update: { admittedAt: new Date() },
+        });
       if (target.data.mutationKey)
         await tx.mutationReceipt.create({
           data: {
