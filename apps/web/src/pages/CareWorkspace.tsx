@@ -1,3 +1,4 @@
+import { ConsultationPanel } from '../components/ConsultationPanel';
 import { LocationPicker } from '../components/LocationPicker';
 import { MapPanel } from '../components/MapPanel';
 import { LiveOperations, IncidentRoute } from '../components/LiveOperations';
@@ -319,6 +320,11 @@ export function CareWorkspace({ section = 'overview' }: { section?: string }) {
                   busy={busy}
                   onAction={(path, status) => void action(detail, path, status)}
                 />
+                {['AMBULANCE', 'HOSPITAL'].includes(user.role) &&
+                  !terminal(detail.status) &&
+                  detail.ambulance && (
+                    <ConsultationPanel key={detail.id} incidentId={detail.id} />
+                  )}
                 <div className="response-timeline">
                   <h3>Response timeline</h3>
                   <ol>
