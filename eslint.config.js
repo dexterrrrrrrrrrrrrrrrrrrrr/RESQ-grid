@@ -6,6 +6,7 @@ export default ts.config(
   {
     ignores: [
       '**/dist/**',
+      'apps/web/public/report-reader/**',
       '**/generated/**',
       'node_modules/**',
       '.venv/**',
