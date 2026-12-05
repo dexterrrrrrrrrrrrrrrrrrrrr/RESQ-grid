@@ -31,7 +31,7 @@ export function createApp(
         localOrigin.hostname === 'localhost' ? '127.0.0.1' : 'localhost';
       allowedOrigins.add(localOrigin.origin);
     }
-    app.all('/api/auth/*splat', (req, res) => {
+    app.all('/api/auth/*splat', async (req, res) => {
       if (
         req.method !== 'GET' &&
         req.method !== 'HEAD' &&
@@ -42,6 +42,38 @@ export function createApp(
           message: 'This request was not sent from a trusted RESQ Grid page.',
         });
         return;
+      }
+      const authPath = req.path.replace(/\/+$/, '');
+      if (
+        req.method === 'POST' &&
+        /^\/api\/auth\/sign-(in|up)\//.test(authPath)
+      ) {
+        const current = await auth.api.getSession({
+          headers: fromNodeHeaders(req.headers),
+        });
+        if (authPath === '/api/auth/sign-in/anonymous' && current) {
+          if (current.user.role !== 'CITIZEN') {
+            res.status(403).json({
+              message:
+                'This browser is signed in to a staff workspace. Use a separate browser profile for citizen SOS.',
+            });
+          } else res.json({ user: current.user });
+          return;
+        }
+        // An expired/revoked cookie must not clear the fresh cookie during
+        // the anonymous plugin's post-sign-in account-link check.
+        if (!current && req.headers.cookie) {
+          const stale = new Set([
+            'better-auth.session_token',
+            '__Secure-better-auth.session_token',
+            'better-auth.session_data',
+            '__Secure-better-auth.session_data',
+          ]);
+          req.headers.cookie = req.headers.cookie
+            .split(';')
+            .filter((part) => !stale.has(part.split('=')[0].trim()))
+            .join(';');
+        }
       }
       // Never trust a client-supplied IP header for rate limiting.
       req.headers['x-resq-client-ip'] = req.socket.remoteAddress ?? 'local';
