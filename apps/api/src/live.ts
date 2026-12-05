@@ -1,3 +1,5 @@
+import { createCoverageRouter } from './coverage.js';
+import { createHandoverRouter } from './handover.js';
 import { createHospitalRouter } from './hospital.js';
 import { createConsultationRouter } from './consultations.js';
 import { createPlanningRouter } from './planning.js';
@@ -466,6 +468,8 @@ export function createLiveRouter(
     if (!parsed.success) throw new WorkflowError(400, 'Invalid coordinates.');
     res.json(parsed.data);
   });
+  router.use(createCoverageRouter(db));
+  router.use(createHandoverRouter(db, publish));
   router.use(createHospitalRouter(db, publish));
   router.use(createConsultationRouter(db, publish));
   router.use(createPlanningRouter(db, includeSynthetic));

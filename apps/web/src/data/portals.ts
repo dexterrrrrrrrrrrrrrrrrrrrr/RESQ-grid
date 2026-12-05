@@ -184,7 +184,7 @@ export const portals: Record<Role, PortalConfig> = {
       },
       {
         path: 'coverage',
-        label: 'Response network',
+        label: 'Coverage & readiness',
         icon: MapPinned,
         title: 'Understand your response network',
         description:

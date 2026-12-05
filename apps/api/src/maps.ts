@@ -107,3 +107,47 @@ export async function roadRoute(
     );
   }
 }
+
+// Road times are OSRM estimates, without live traffic or emergency driving privileges.
+export async function roadMatrix(
+  points: { latitude: number; longitude: number }[],
+  sources: number[],
+  destinations: number[],
+): Promise<(number | null)[][]> {
+  const coordinates = points
+    .map((p) => `${p.longitude},${p.latitude}`)
+    .join(';');
+  const base = (
+    process.env.ROUTING_URL ?? 'https://router.project-osrm.org'
+  ).replace(/\/$/, '');
+  const key = `table:${coordinates}:${sources}:${destinations}`;
+  const prior = cache.get(key);
+  if (prior && prior.expires > Date.now())
+    return prior.data as (number | null)[][];
+  try {
+    const response = await fetch(
+      `${base}/table/v1/driving/${coordinates}?sources=${sources.join(';')}&destinations=${destinations.join(';')}&annotations=duration`,
+      { headers, signal: AbortSignal.timeout(10000) },
+    );
+    if (!response.ok) throw new Error();
+    const data = z
+      .object({
+        code: z.literal('Ok'),
+        durations: z.array(z.array(z.number().nonnegative().nullable())),
+      })
+      .parse(await response.json());
+    if (
+      data.durations.length !== sources.length ||
+      data.durations.some((r) => r.length !== destinations.length)
+    )
+      throw new Error();
+    if (cache.size > 200) cache.delete(cache.keys().next().value!);
+    cache.set(key, { expires: Date.now() + 60000, data: data.durations });
+    return data.durations;
+  } catch {
+    throw new WorkflowError(
+      503,
+      'Road-time coverage is unavailable. Try again when routing is reachable.',
+    );
+  }
+}
