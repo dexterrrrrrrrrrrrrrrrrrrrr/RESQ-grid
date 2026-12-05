@@ -184,3 +184,15 @@ it('aborts pending requests and removes recovery listeners on unmount', async ()
   window.dispatchEvent(new Event('focus'));
   expect(mocks.api.mock.calls.length).toBe(count);
 });
+
+it('keeps the active workspace mounted when the same session is refreshed', async () => {
+  await mount();
+  const count = mocks.api.mock.calls.length;
+  mocks.user = { ...mocks.user! };
+  mocks.api.mockImplementation(() => new Promise(() => {}));
+  await act(async () => root.render(h(Probe)));
+  expect(latest.loading).toBe(false);
+  expect(latest.incidents[0].id).toBe('fixture');
+  expect(mocks.api.mock.calls.length).toBe(count);
+  expect(mocks.disconnect).not.toHaveBeenCalled();
+});
