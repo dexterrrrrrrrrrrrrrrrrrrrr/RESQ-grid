@@ -1,0 +1,8 @@
+node_modules
+dist
+package-lock.json
+.venv
+.local
+*.py
+*.sql
+apps/api/src/generated
