@@ -8,5 +8,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
   </React.StrictMode>,
 );
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-  void navigator.serviceWorker.register('/sw.js').catch(() => {});
+  void navigator.serviceWorker.register('/sw.js').catch(() => {
+    console.warn('Offline app reload could not be enabled in this browser.');
+  });
 }
