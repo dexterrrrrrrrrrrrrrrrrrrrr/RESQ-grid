@@ -193,6 +193,9 @@ model EmergencyIncident {
   messages      IncidentMessage[]
   consultations Consultation[]
   receipts      MutationReceipt[]
+  vitalReadings VitalReading[]
+  readiness HospitalReadiness?
+  escalationAcknowledgements EscalationAcknowledgement[]
   care          CareRecord?
 
   @@index([patientId, createdAt])
@@ -288,6 +291,7 @@ model Doctor {
   specialty String
   active Boolean @default(true)
   patients CareRecord[]
+  readiness HospitalReadiness[]
 }
 model CareRecord {
   id String @id @default(uuid())
@@ -375,4 +379,46 @@ model TrackingLink {
   expiresAt DateTime
   revokedAt DateTime?
   @@index([incidentId, expiresAt])
+}
+
+model VitalReading {
+  id String @id @default(uuid())
+  incidentId String
+  incident EmergencyIncident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  clientKey String
+  measuredAt DateTime
+  createdAt DateTime @default(now())
+  actorId String
+  actorName String
+  source String @default("CREW_MANUAL")
+  values Json
+  fhirSyncedAt DateTime?
+  @@unique([incidentId, clientKey])
+  @@index([incidentId, measuredAt])
+}
+
+model HospitalReadiness {
+ id String @id @default(uuid())
+ incidentId String @unique
+ incident EmergencyIncident @relation(fields:[incidentId],references:[id],onDelete:Cascade)
+ doctorId String?
+ doctor Doctor? @relation(fields:[doctorId],references:[id],onDelete:SetNull)
+ bedReady Boolean @default(false)
+ equipmentReady Boolean @default(false)
+ instructions String @default("")
+ version Int @default(1)
+ actorId String
+ actorName String
+ updatedAt DateTime @updatedAt
+}
+model EscalationAcknowledgement {
+ id String @id @default(uuid())
+ incidentId String
+ incident EmergencyIncident @relation(fields:[incidentId],references:[id],onDelete:Cascade)
+ kind String
+ occurrence String
+ actorId String
+ actorName String
+ acknowledgedAt DateTime @default(now())
+ @@unique([incidentId,kind])
 }

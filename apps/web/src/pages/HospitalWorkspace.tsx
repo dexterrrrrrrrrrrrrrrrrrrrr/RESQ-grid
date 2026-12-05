@@ -1,3 +1,5 @@
+import { HospitalReadiness } from '../components/HospitalReadiness';
+import { PatientVitals } from '../components/PatientVitals';
 import { Link } from 'react-router';
 import { IssueHandover, ReceiveHandover } from '../components/QrHandover';
 import { Freshness } from '../components/Freshness';
@@ -235,6 +237,8 @@ export function HospitalWorkspace() {
             <p>
               {p.id.slice(0, 8)} · {p.reservation.toLowerCase()}
             </p>
+            <HospitalReadiness key={`ready:${p.id}`} incidentId={p.id} />
+            <PatientVitals key={`vitals:${p.id}`} incidentId={p.id} />
             <CareForm
               key={p.id}
               care={p.care}
