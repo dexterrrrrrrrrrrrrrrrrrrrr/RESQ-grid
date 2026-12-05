@@ -2,7 +2,12 @@ import 'dotenv/config';
 import { spawn } from 'node:child_process';
 const child = spawn(
   'ollama',
-  ['pull', process.env.SOS_MODEL ?? 'nemotron-3-nano:4b'],
+  [
+    'pull',
+    process.argv[2] === 'translation'
+      ? (process.env.SOS_TRANSLATION_MODEL ?? 'translategemma:4b')
+      : (process.env.SOS_MODEL ?? 'nemotron-3-nano:4b'),
+  ],
   { stdio: 'inherit' },
 );
 child.on('error', () => {
