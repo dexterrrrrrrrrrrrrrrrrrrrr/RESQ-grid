@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { CircleAlert, MapPin, Mic, ShieldCheck } from 'lucide-react';
 import {
@@ -25,6 +25,15 @@ export function ImmediateSos() {
   const [location, setLocation] = useState<LocationPoint | null>(null);
   const [description, setDescription] = useState('');
   const [busy, setBusy] = useState('');
+  const [locationStatus, setLocationStatus] = useState('');
+  const locationRequest = useRef<AbortController | null>(null);
+  useEffect(
+    () => () => {
+      locationRequest.current?.abort();
+      locationRequest.current = null;
+    },
+    [],
+  );
   const [error, setError] = useState('');
   const [voice, setVoice] = useState(false);
   const [adjust, setAdjust] = useState(false);
@@ -47,16 +56,46 @@ export function ImmediateSos() {
     setUser(person);
     return person;
   }
+  function cancelLocation() {
+    if (locationRequest.current) {
+      locationRequest.current.abort();
+      locationRequest.current = null;
+      setBusy('');
+    }
+    setLocationStatus('');
+  }
   async function locate() {
+    locationRequest.current?.abort();
+    const controller = new AbortController();
+    locationRequest.current = controller;
     setBusy('location');
     setError('');
+    setLocationStatus('Asking your device for its location…');
     try {
-      setLocation(await getLocation());
+      const point = await getLocation({
+        signal: controller.signal,
+        onRetry: () =>
+          setLocationStatus(
+            'Still locating… Trying a precise device fix. You can choose a map point instead.',
+          ),
+      });
+      if (!controller.signal.aborted) {
+        setLocation(point);
+        setLocationStatus(
+          'Device location received. Check its accuracy before sending.',
+        );
+      }
     } catch (e) {
-      setError((e as Error).message);
-      setAdjust(true);
+      if (!controller.signal.aborted) {
+        setError((e as Error).message);
+        setLocationStatus('');
+        setAdjust(true);
+      }
     } finally {
-      setBusy('');
+      if (locationRequest.current === controller) {
+        locationRequest.current = null;
+        setBusy('');
+      }
     }
   }
   async function openVoice() {
@@ -267,6 +306,19 @@ export function ImmediateSos() {
                       ? 'Refresh my location'
                       : 'Use my current location'}
                 </Button>
+                {locationStatus && <p role="status">{locationStatus}</p>}
+                {busy === 'location' && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => {
+                      cancelLocation();
+                      setAdjust(true);
+                    }}
+                  >
+                    Stop locating and choose on map
+                  </Button>
+                )}
                 {location && (
                   <div className="sos-location" role="status">
                     <strong>{location.name}</strong>
@@ -283,8 +335,11 @@ export function ImmediateSos() {
                 <Button
                   type="button"
                   variant="outline"
-                  disabled={!!busy}
-                  onClick={() => setAdjust(!adjust)}
+                  disabled={!!busy && busy !== 'location'}
+                  onClick={() => {
+                    if (busy === 'location') cancelLocation();
+                    setAdjust(!adjust);
+                  }}
                 >
                   {adjust
                     ? 'Hide location editor'
@@ -293,7 +348,10 @@ export function ImmediateSos() {
                 {adjust && (
                   <LocationPicker
                     value={location}
-                    onChange={setLocation}
+                    onChange={(point) => {
+                      cancelLocation();
+                      setLocation(point);
+                    }}
                     prepareSearch={session}
                   />
                 )}
