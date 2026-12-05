@@ -1,3 +1,4 @@
+import { createMessagesRouter } from './messages.js';
 import { createSosAssistantRouter } from './sos-assistant.js';
 import express from 'express';
 import { createLiveRouter } from './live.js';
@@ -292,6 +293,7 @@ export function createEmergencyRouter(
     next();
   });
   router.use(createSosAssistantRouter());
+  router.use(createMessagesRouter(db, publish));
   router.get('/incidents', async (_req, res) => {
     const user: PublicUser = res.locals.user;
     const where: Prisma.EmergencyIncidentWhereInput =

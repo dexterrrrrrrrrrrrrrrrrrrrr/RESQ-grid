@@ -186,6 +186,7 @@ model EmergencyIncident {
   reservation   HospitalReservation?
   history       EmergencyStatusHistory[]
   auditEvents   AuditEvent[]
+  messages      IncidentMessage[]
   consultations Consultation[]
   receipts      MutationReceipt[]
   care          CareRecord?
@@ -319,4 +320,18 @@ model HandoverToken {
   usedBy String?
   revokedAt DateTime?
   @@index([incidentId])
+}
+
+model IncidentMessage {
+  id String @id @default(uuid())
+  incidentId String
+  incident EmergencyIncident @relation(fields:[incidentId], references:[id], onDelete:Cascade)
+  senderId String
+  senderName String
+  senderRole Role
+  clientKey String
+  body String
+  createdAt DateTime @default(now())
+  @@unique([incidentId,senderId,clientKey])
+  @@index([incidentId,createdAt,id])
 }

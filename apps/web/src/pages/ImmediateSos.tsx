@@ -1,3 +1,4 @@
+import { IncidentMessages } from '../components/IncidentMessages';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { CircleAlert, MapPin, Mic, ShieldCheck } from 'lucide-react';
@@ -242,6 +243,11 @@ export function ImmediateSos() {
                       ? 'Live updates connected.'
                       : 'Checking updates every 15 seconds.'}
                 </p>
+                <IncidentMessages
+                  key={`${tracked.id}:${user?.id}`}
+                  incidentId={tracked.id}
+                  closed={terminal(tracked)}
+                />
                 <ol className="sos-timeline">
                   {tracked.history.map((event, i) => (
                     <li key={`${event.at}-${i}`}>
