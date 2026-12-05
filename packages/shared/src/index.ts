@@ -340,7 +340,15 @@ export const SendMessageSchema = z
     body: z.string().trim().min(1).max(1000),
   })
   .strict();
+export const MessageAcknowledgementSchema = z.object({
+  name: z.string(),
+  role: RoleSchema,
+  at: z.string().datetime(),
+});
 export const IncidentMessageSchema = z.object({
+  isOwn: z.boolean(),
+  acknowledgedByMe: z.boolean(),
+  acknowledgements: z.array(MessageAcknowledgementSchema),
   id: z.string().uuid(),
   senderName: z.string(),
   senderRole: RoleSchema,
