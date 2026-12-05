@@ -1,3 +1,4 @@
+import { realtimeOptions } from '../lib/realtime-options';
 import { useEffect, useRef, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
 import { api } from '../lib/api';
@@ -135,7 +136,7 @@ export function ConsultationPanel({ incidentId }: { incidentId: string }) {
       const pc = new RTCPeerConnection({ iceServers: config.iceServers });
       peer.current = pc;
       for (const track of media.getTracks()) pc.addTrack(track, media);
-      const connection = io({ path: '/api/socket.io', withCredentials: true });
+      const connection = io(realtimeOptions);
       socket.current = connection;
       const current = () =>
         attempt === generation.current && peer.current === pc;

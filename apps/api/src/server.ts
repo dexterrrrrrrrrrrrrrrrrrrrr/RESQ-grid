@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { listenConfig } from './listen-config.js';
 import { createDatabase } from './database.js';
 import { HealthSchema, PortSchema } from '@resq/shared';
 import { z } from 'zod';
@@ -59,14 +60,15 @@ const app = createApp(
     () => updates.publishNetwork(),
   ),
 );
-const server = app.listen(env.API_PORT, '127.0.0.1', () =>
-  console.log(`API listening on http://localhost:${env.API_PORT}`),
+const listener = listenConfig(process.env);
+const server = app.listen(listener.port, listener.host, () =>
+  console.log(`API listening on ${listener.host}:${listener.port}`),
 );
 const realtime = attachRealtime(server, auth, prisma, env.WEB_ORIGIN);
 updates.publish = realtime.publish;
 updates.publishNetwork = realtime.publishNetwork;
 server.on('error', () => {
-  console.error('API could not bind its localhost port.');
+  console.error('API could not bind its configured port.');
   process.exit(1);
 });
 let closing = false;

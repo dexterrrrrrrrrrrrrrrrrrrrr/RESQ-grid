@@ -1,3 +1,4 @@
+import { realtimeOptions } from './realtime-options';
 import { saveSnapshot, readSnapshot } from './offline';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
@@ -128,7 +129,7 @@ export function useCare() {
     setError('');
     setStorageWarning('');
     void refresh();
-    const socket = io({ path: '/api/socket.io', withCredentials: true });
+    const socket = io(realtimeOptions);
     socket.on('connect', () => {
       setConnected(true);
       void refresh();

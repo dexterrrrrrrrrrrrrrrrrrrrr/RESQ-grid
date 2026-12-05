@@ -1,0 +1,25 @@
+# Vercel + Render deployment
+
+Prepared configuration is not proof of a live deployment. Confirm the Render account and Vercel team both belong to the requested owner before creating resources. Use the free plans explicitly; do not enable paid upgrades.
+
+## Deployment order
+
+1. Create a Vercel project named RESQ Grid in the owner's Hobby team, linked to this GitHub repository with the repository root as its root directory. Reserve its production HTTPS domain without deploying the incomplete configuration. Use Node 22.22.2 or a compatible supported version. Add `VITE_REALTIME_TRANSPORT=polling` as a production build variable.
+2. Validate and apply the repository's `render.yaml` in the correct Render workspace. It defines two free web services and a free PostgreSQL database. If the workspace already has a free database, stop instead of creating a paid replacement. Set `WEB_ORIGIN` to the exact production Vercel origin (no trailing slash); set `INTELLIGENCE_URL` to the actual intelligence-service HTTPS origin. Update the latter once Render assigns the service URL. Generated tokens and database credentials stay in Render, not this repository.
+3. Render builds the API client and applies the checked migrations before starting. No local database, account, patient record or `.env` file is uploaded. A new cloud database starts empty. Free web services do not support pre-deploy jobs, so the single API instance runs migrations at startup.
+4. Run `node scripts/vercel-config.mjs https://ACTUAL-API-HOST.onrender.com` with the assigned API origin. This creates `vercel.json`, preserving `/api/auth/*`, stripping `/api` for other API routes, and routing page navigation to the SPA. Commit and push the reviewed deployment configuration before deploying Vercel. Public frontend variables must never contain secrets.
+5. Verify through the Vercel URL: sign-in and sign-out cookies; role restrictions; actual PostgreSQL persistence; two simultaneous browser sessions receiving updates; clinician-coordinated reservation workflow; Socket.IO polling and WebRTC signaling; `/api/ready` showing database and intelligence checks. `/health` is liveness only. Test physical GPS and media separately before claiming them verified.
+
+## Free-plan limits
+
+Render free services sleep after 15 minutes without inbound traffic. Waking can take about a minute and initially exceed this application's request deadlines. Two services share the workspace's 750 monthly free-instance hours. Free Postgres expires after 30 days, has a 1 GB limit and no managed backups. This is not one-year cloud retention. Export data before expiry; do not rely on a free deployment for real emergency dispatch. Source: https://render.com/docs/free
+
+The Node API and OR-Tools optimizer can be deployed here. Local Ollama/Nemotron and TranslateGemma models do not move to Render automatically and do not fit this free-service memory budget. Voice drafting, report AI and translation need a separately reachable, protected inference service before they can work online. No inference API has been purchased or exposed. HAPI FHIR and TURN remain optional external services and are not provisioned by this Blueprint.
+
+## Sessions and realtime
+
+The frontend uses same-origin `/api` rewrites, keeping session cookies on the Vercel origin. Hosted builds select Socket.IO HTTP polling instead of attempting a WebSocket upgrade through the frontend proxy. Signaling still authorizes each assigned participant; video/audio remains WebRTC peer-to-peer. A restrictive network can still require TURN. Keep the local default realtime transport unchanged. Recheck cross-origin headers and session behavior in the deployed browser; a build pass alone is not proof of hosted authentication.
+
+## Current verification
+
+Three deployment regression tests, all workspace type checks, targeted lint and the production build passed. The Blueprint passed Render’s current public JSON schema; live Render validation is still pending (Render CLI is not installed). No services or database were created. Vercel access matches the requested owner; the Render connector currently belongs to another account. Chrome shows the owner’s Render workspace, but native click controls fail and its browser connector is unavailable. Platform creation, hosted session/polling verification and live workflow checks remain pending until that access is resolved. Configuration alone must not be described as deployed.
