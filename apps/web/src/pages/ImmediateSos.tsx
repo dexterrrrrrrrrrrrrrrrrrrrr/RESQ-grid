@@ -1,3 +1,10 @@
+import {
+  SosDetails,
+  IncidentTranslation,
+  emptySosText,
+  sosCopy,
+} from '../components/SosDetails';
+import { TrustedTracking } from '../components/TrustedTracking';
 import { ResponseSyncStatus } from '../components/ResponseSyncStatus';
 import { IncidentMessages } from '../components/IncidentMessages';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
@@ -33,7 +40,14 @@ export function ImmediateSos() {
     storageWarning,
   } = useCare();
   const [location, setLocation] = useState<LocationPoint | null>(null);
-  const [description, setDescription] = useState('');
+  const [sosText, setSosText] = useState(emptySosText);
+  const description = sosText.description;
+  const setDescription = (description: string) =>
+    setSosText((previous) => ({
+      ...previous,
+      description,
+      englishTranslation: null,
+    }));
   const [busy, setBusy] = useState('');
   const [locationStatus, setLocationStatus] = useState('');
   const locationRequest = useRef<AbortController | null>(null);
@@ -137,6 +151,7 @@ export function ImmediateSos() {
         /* The page ref still protects retries when storage is disabled. */
       }
       const input = CreateIncidentSchema.parse({
+        ...sosText,
         requestKey: key,
         description:
           description.trim() ||
@@ -159,7 +174,7 @@ export function ImmediateSos() {
         /* Server receipt is authoritative. */
       }
       fallbackKey.current = crypto.randomUUID();
-      setDescription('');
+      setSosText(emptySosText);
       setVoice(false);
       void refresh();
     } catch (e) {
@@ -259,6 +274,12 @@ export function ImmediateSos() {
                       ? 'Live updates connected.'
                       : 'Checking updates every 15 seconds.'}
                 </p>
+                <IncidentTranslation incident={tracked} />
+                <TrustedTracking
+                  key={`tracking:${tracked.id}:${user?.id}`}
+                  incidentId={tracked.id}
+                  closed={terminal(tracked)}
+                />
                 <IncidentMessages
                   key={`${tracked.id}:${user?.id}`}
                   incidentId={tracked.id}
@@ -326,7 +347,7 @@ export function ImmediateSos() {
                     ? 'Finding your location…'
                     : location
                       ? 'Refresh my location'
-                      : 'Use my current location'}
+                      : sosCopy[sosText.sourceLanguage].location}
                 </Button>
                 {locationStatus && <p role="status">{locationStatus}</p>}
                 {busy === 'location' && (
@@ -377,16 +398,12 @@ export function ImmediateSos() {
                     prepareSearch={session}
                   />
                 )}
-                <label className="sos-description">
-                  What happened? <span>(optional)</span>
-                  <textarea
-                    value={description}
-                    onChange={(e) => setDescription(e.target.value)}
-                    maxLength={500}
-                    rows={3}
-                    placeholder="You can send without speaking or typing."
-                  />
-                </label>
+                <SosDetails
+                  value={sosText}
+                  onChange={setSosText}
+                  prepareSession={session}
+                  disabled={busy === 'send'}
+                />
                 {!voice && (
                   <Button
                     type="button"
@@ -401,7 +418,12 @@ export function ImmediateSos() {
                   </Button>
                 )}
                 {voice && (
-                  <VoiceSos hasLocation={!!location} onUse={setDescription} />
+                  <VoiceSos
+                    key={sosText.sourceLanguage}
+                    language={sosText.sourceLanguage}
+                    hasLocation={!!location}
+                    onUse={setDescription}
+                  />
                 )}
                 <div className="sos-send">
                   <Button
@@ -409,7 +431,9 @@ export function ImmediateSos() {
                     className="sos-send-button"
                     disabled={!!busy || !location}
                   >
-                    {busy === 'send' ? 'Sending SOS…' : 'Send SOS'}
+                    {busy === 'send'
+                      ? 'Sending SOS…'
+                      : sosCopy[sosText.sourceLanguage].send}
                   </Button>
                   <p>
                     {location
