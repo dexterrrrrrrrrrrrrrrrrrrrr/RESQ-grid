@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { io, type Socket } from 'socket.io-client';
 import { api } from '../lib/api';
+import { receivedMedia, type MediaCounter } from '../lib/call-media';
 import { Button } from './ui/button';
 interface Signal {
   type: 'offer' | 'answer' | 'candidate';
@@ -13,7 +14,6 @@ export function ConsultationPanel({ incidentId }: { incidentId: string }) {
   const stream = useRef<MediaStream | null>(null);
   const peer = useRef<RTCPeerConnection | null>(null);
   const socket = useRef<Socket | null>(null);
-  const call = useRef('');
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
   const candidates = useRef<RTCIceCandidateInit[]>([]);
   const initiator = useRef(false);
@@ -27,6 +27,7 @@ export function ConsultationPanel({ incidentId }: { incidentId: string }) {
   const [audioOnly, setAudioOnly] = useState(false);
   const [relay, setRelay] = useState(false);
   const [quality, setQuality] = useState('');
+  const [incoming, setIncoming] = useState({ audio: false, video: false });
   function cleanup() {
     generation.current++;
     if (timer.current) clearInterval(timer.current);
@@ -40,6 +41,16 @@ export function ConsultationPanel({ incidentId }: { incidentId: string }) {
     if (local.current) local.current.srcObject = null;
     if (remote.current) remote.current.srcObject = null;
     candidates.current = [];
+    initiator.current = false;
+    makingOffer.current = false;
+  }
+  function leave(message = 'Left consultation') {
+    cleanup();
+    setBusy(false);
+    setJoined(false);
+    setQuality('');
+    setIncoming({ audio: false, video: false });
+    setStatus(message);
   }
   useEffect(() => () => cleanup(), [incidentId]);
   async function join() {
@@ -47,6 +58,10 @@ export function ConsultationPanel({ incidentId }: { incidentId: string }) {
     const attempt = generation.current;
     setBusy(true);
     setError('');
+    setJoined(false);
+    setQuality('');
+    setIncoming({ audio: false, video: false });
+    setStatus('Requesting camera and microphone access');
     try {
       if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia)
         throw new Error(
@@ -81,85 +96,122 @@ export function ConsultationPanel({ incidentId }: { incidentId: string }) {
         { method: 'POST', body: '{}' },
       );
       if (attempt !== generation.current) return;
-      call.current = response.id;
       const pc = new RTCPeerConnection({ iceServers: config.iceServers });
       peer.current = pc;
       for (const track of media.getTracks()) pc.addTrack(track, media);
       const connection = io({ path: '/api/socket.io', withCredentials: true });
       socket.current = connection;
-      const signal = (type: string, payload: unknown) =>
-        connection.emit(
-          'rtc:signal',
-          { callId: call.current, type, payload },
-          (ack: { ok: boolean; message?: string }) => {
-            if (!ack.ok) setError(ack.message ?? 'Signaling failed.');
-          },
-        );
+      const current = () =>
+        attempt === generation.current && peer.current === pc;
+      const fail = (message: string) => {
+        if (!current()) return;
+        leave('Unable to connect');
+        setError(message);
+      };
+      const signal = (type: string, payload: unknown) => {
+        if (!current()) return;
+        connection
+          .timeout(8000)
+          .emit(
+            'rtc:signal',
+            { callId: response.id, type, payload },
+            (err: Error | null, ack?: { ok: boolean; message?: string }) => {
+              if (!current()) return;
+              if (err || !ack?.ok)
+                setError(
+                  ack?.message ??
+                    'Signaling timed out. Leave and rejoin the consultation.',
+                );
+            },
+          );
+      };
       pc.onicecandidate = (e) => {
         if (e.candidate) signal('candidate', e.candidate.toJSON());
       };
       pc.ontrack = (e) => {
+        if (!current()) return;
         if (remote.current) {
           remote.current.srcObject = e.streams[0] ?? new MediaStream([e.track]);
-          void remote.current
-            .play()
-            .catch(() =>
+          void remote.current.play().catch(() => {
+            if (current())
               setError(
                 'Use the remote video play control to hear the consultation.',
-              ),
-            );
+              );
+          });
         }
       };
       pc.onconnectionstatechange = () => {
+        if (!current()) return;
+        if (pc.connectionState === 'failed') {
+          fail(
+            'The media connection failed. Your camera and microphone have stopped. Rejoin the consultation; restrictive networks may require a TURN relay.',
+          );
+          return;
+        }
         setStatus(
           pc.connectionState === 'connected'
             ? 'Connected'
-            : pc.connectionState === 'failed'
-              ? 'Connection failed. Rejoin or configure the free TURN relay.'
-              : pc.connectionState === 'disconnected'
-                ? 'Connection interrupted'
-                : pc.connectionState,
+            : pc.connectionState === 'disconnected'
+              ? 'Connection interrupted'
+              : pc.connectionState,
         );
       };
-      connection.on('connect', () =>
-        connection.emit(
-          'rtc:join',
-          { callId: call.current },
-          (ack: { ok: boolean; initiator?: boolean; message?: string }) => {
-            if (!ack.ok) {
-              setError(ack.message ?? 'Unable to join.');
-              cleanup();
-              setJoined(false);
-              return;
-            }
-            initiator.current = !!ack.initiator;
-            setStatus('Waiting for the other response team');
-            setJoined(true);
-          },
+      connection.on('connect', () => {
+        if (!current()) return;
+        connection
+          .timeout(8000)
+          .emit(
+            'rtc:join',
+            { callId: response.id },
+            (
+              err: Error | null,
+              ack?: { ok: boolean; initiator?: boolean; message?: string },
+            ) => {
+              if (!current()) return;
+              if (err || !ack?.ok) {
+                fail(
+                  ack?.message ?? 'Unable to join the consultation. Try again.',
+                );
+                return;
+              }
+              initiator.current = !!ack.initiator;
+              setStatus('Waiting for the other response team');
+              setBusy(false);
+              setJoined(true);
+            },
+          );
+      });
+      connection.on('connect_error', () =>
+        fail(
+          'The consultation signaling connection is unavailable. Your camera and microphone have been stopped.',
         ),
       );
-      connection.on('connect_error', () =>
-        setError('The consultation signaling connection is unavailable.'),
-      );
+      connection.on('disconnect', () => {
+        if (current()) setStatus('Signaling interrupted; reconnecting');
+      });
       connection.on('rtc:peers', async ({ count }: { count: number }) => {
+        if (!current()) return;
         if (count < 2) {
           setStatus('Waiting for the other response team');
+          if (remote.current) remote.current.srcObject = null;
+          setIncoming({ audio: false, video: false });
           return;
         }
         if (!initiator.current || makingOffer.current) return;
         makingOffer.current = true;
         try {
-          await pc.setLocalDescription(
-            await pc.createOffer({ iceRestart: true }),
-          );
+          const offer = await pc.createOffer({ iceRestart: true });
+          if (!current()) return;
+          await pc.setLocalDescription(offer);
           signal('offer', pc.localDescription?.toJSON());
         } catch (e) {
-          setError((e as Error).message);
+          if (current()) setError((e as Error).message);
         } finally {
-          makingOffer.current = false;
+          if (current()) makingOffer.current = false;
         }
       });
       connection.on('rtc:signal', async (data: Signal) => {
+        if (!current()) return;
         try {
           if (data.type === 'candidate') {
             if (pc.remoteDescription) await pc.addIceCandidate(data.payload);
@@ -167,29 +219,40 @@ export function ConsultationPanel({ incidentId }: { incidentId: string }) {
             return;
           }
           await pc.setRemoteDescription(data.payload);
-          for (const candidate of candidates.current)
+          if (!current()) return;
+          for (const candidate of candidates.current) {
+            if (!current()) return;
             await pc.addIceCandidate(candidate);
+          }
           candidates.current = [];
           if (data.type === 'offer') {
-            await pc.setLocalDescription(await pc.createAnswer());
+            const answer = await pc.createAnswer();
+            if (!current()) return;
+            await pc.setLocalDescription(answer);
             signal('answer', pc.localDescription?.toJSON());
           }
         } catch {
+          if (!current()) return;
           setError(
             'The media connection could not be negotiated. Leave and rejoin the consultation.',
           );
         }
       });
       connection.on('rtc:ended', () => {
-        cleanup();
-        setJoined(false);
-        setStatus('Consultation ended');
+        if (current()) leave('Consultation ended');
       });
       let poor = 0;
+      let counters = new Map<string, number>();
       timer.current = setInterval(() => {
         void pc
           .getStats()
           .then((report) => {
+            if (!current()) return;
+            const samples: MediaCounter[] = [];
+            report.forEach((stat) => samples.push(stat));
+            const activity = receivedMedia(samples, counters);
+            counters = activity.next;
+            setIncoming({ audio: activity.audio, video: activity.video });
             let available: number | undefined;
             let lost = 0;
             let received = 0;
@@ -235,18 +298,23 @@ export function ConsultationPanel({ incidentId }: { incidentId: string }) {
               );
             }
           })
-          .catch(() => {});
+          .catch(() => {
+            if (current()) {
+              setIncoming({ audio: false, video: false });
+              setQuality(
+                'Media activity could not be checked. Confirm sound and picture with your teammate.',
+              );
+            }
+          });
       }, 5000);
     } catch (e) {
-      cleanup();
-      setJoined(false);
+      if (attempt !== generation.current) return;
+      leave('Unable to connect');
       setError(
         (e as Error).name === 'NotAllowedError'
           ? 'Camera or microphone permission was denied. Allow access in browser and macOS settings, then try again.'
           : (e as Error).message,
       );
-    } finally {
-      setBusy(false);
     }
   }
   function toggle(kind: 'audio' | 'video') {
@@ -259,13 +327,34 @@ export function ConsultationPanel({ incidentId }: { incidentId: string }) {
   }
   function end() {
     const connection = socket.current;
-    if (connection)
-      connection.timeout(5000).emit('rtc:end', {}, () => {
-        cleanup();
-        setJoined(false);
-        setStatus('Consultation ended');
-      });
-    else cleanup();
+    const attempt = generation.current;
+    // Stop capture immediately; wait only for confirmation that the shared call ended.
+    stream.current?.getTracks().forEach((track) => track.stop());
+    setBusy(true);
+    setStatus('Ending consultation');
+    if (!connection?.connected) {
+      leave('Left consultation; shared end was not confirmed');
+      return;
+    }
+    connection
+      .timeout(5000)
+      .emit(
+        'rtc:end',
+        {},
+        (err: Error | null, ack?: { ok: boolean; message?: string }) => {
+          if (attempt !== generation.current) return;
+          leave(
+            !err && ack?.ok
+              ? 'Consultation ended'
+              : 'Left consultation; shared end was not confirmed',
+          );
+          if (err || !ack?.ok)
+            setError(
+              ack?.message ??
+                'The server did not confirm that the other participant’s call ended.',
+            );
+        },
+      );
   }
   return (
     <section className="consultation-panel">
@@ -286,6 +375,7 @@ export function ConsultationPanel({ incidentId }: { incidentId: string }) {
           <label className="checkbox-field">
             <input
               type="checkbox"
+              disabled={busy}
               checked={audioOnly}
               onChange={(e) => setAudioOnly(e.target.checked)}
             />
@@ -294,29 +384,53 @@ export function ConsultationPanel({ incidentId }: { incidentId: string }) {
           <Button disabled={busy} onClick={() => void join()}>
             {busy ? 'Connecting…' : 'Join consultation'}
           </Button>
+          {busy && (
+            <Button
+              variant="outline"
+              onClick={() => leave('Connection cancelled')}
+            >
+              Cancel connection
+            </Button>
+          )}
         </>
       ) : (
         <div className="call-controls">
-          <Button variant="outline" onClick={() => toggle('audio')}>
+          <Button
+            disabled={busy}
+            variant="outline"
+            onClick={() => toggle('audio')}
+          >
             {mic ? 'Mute microphone' : 'Unmute microphone'}
           </Button>
           {!audioOnly && (
-            <Button variant="outline" onClick={() => toggle('video')}>
+            <Button
+              disabled={busy}
+              variant="outline"
+              onClick={() => toggle('video')}
+            >
               {camera ? 'Pause camera' : 'Enable camera'}
             </Button>
           )}
           <Button
             variant="outline"
             onClick={() => {
-              cleanup();
-              setJoined(false);
-              setStatus('Left consultation');
+              leave();
             }}
           >
             Leave call
           </Button>
-          <Button onClick={end}>End consultation</Button>
+          <Button disabled={busy} onClick={end}>
+            End consultation
+          </Button>
         </div>
+      )}
+      {joined && (
+        <p role="status">
+          Incoming audio:{' '}
+          {incoming.audio ? 'receiving data' : 'waiting for data'} · Incoming
+          video: {incoming.video ? 'receiving data' : 'waiting for data'}.
+          Checked every 5 seconds; confirm sound and picture with your teammate.
+        </p>
       )}
       {quality && <p>{quality}</p>}
       <p className="input-note">
