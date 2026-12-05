@@ -49,3 +49,7 @@ The crew also received real device-derived Mac location fixes (approximately ±3
 Only the temporary QA accounts, assignment and resources were removed. Existing user requests were preserved. No media recording was created. Mac-only service readiness passed after returning from Wi-Fi mode.
 
 Follow-up checks: production build, lint and formatting passed. Final suite: 112 JavaScript/TypeScript tests plus seven Python tests passed (119 total). The existing bundle-size advisory and dependency deprecation warnings remain.
+
+## Fresh successful repeat on 3 December 2026
+
+Normal native Chrome controls verified a real FaceTime HD camera/built-in microphone call with crew in Incognito and hospital in Guest. Both interfaces reached Connected and independently indicated receiving audio and video RTP data. Hospital microphone and camera controls toggled off/on. Crew End consultation reached Consultation ended on both sides, capture indicators cleared and PostgreSQL recorded ENDED with an end timestamp. Real crew GPS also persisted, continued across workspace navigation and appeared on a temporary trusted-contact page before sharing was explicitly stopped. Test records were removed. No public exposure, terminal browser automation or recording was used. See `LOCAL_VERIFICATION_2026_12_03.md` for full results and limitations, including the earlier failed browser attempt and unverified cross-network/human-audible quality.
