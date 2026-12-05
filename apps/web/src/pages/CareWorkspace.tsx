@@ -1,3 +1,5 @@
+import { HospitalReadiness } from '../components/HospitalReadiness';
+import { PatientVitals } from '../components/PatientVitals';
 import {
   SosDetails,
   IncidentTranslation,
@@ -475,6 +477,20 @@ export function CareWorkspace({ section = 'overview' }: { section?: string }) {
                   />
                 )}
                 <IncidentRoute incident={detail} />
+                {['AMBULANCE', 'HOSPITAL', 'COMMAND'].includes(user.role) && (
+                  <PatientVitals
+                    key={`vitals:${detail.id}:${user.id}`}
+                    incidentId={detail.id}
+                    allowEntry={user.role === 'AMBULANCE'}
+                  />
+                )}
+                {['AMBULANCE', 'HOSPITAL', 'COMMAND'].includes(user.role) &&
+                  detail.hospital && (
+                    <HospitalReadiness
+                      key={`ready:${detail.id}:${user.id}`}
+                      incidentId={detail.id}
+                    />
+                  )}
                 {user.role === 'COMMAND' && detail.status === 'REQUESTED' && (
                   <RequirementEditor
                     key={`requirement:${detail.id}`}
