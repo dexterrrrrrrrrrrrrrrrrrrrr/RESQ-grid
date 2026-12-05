@@ -191,6 +191,7 @@ model EmergencyIncident {
 
   @@index([patientId, createdAt])
   @@index([status, createdAt])
+  handoverTokens HandoverToken[]
 }
 
 model AmbulanceAssignment {
@@ -303,4 +304,18 @@ model AccessInvite {
   expiresAt DateTime
   usedAt DateTime?
   @@index([createdBy, createdAt])
+}
+
+model HandoverToken {
+  id String @id @default(uuid())
+  incidentId String
+  incident EmergencyIncident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  tokenHash String @unique
+  createdBy String
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+  usedAt DateTime?
+  usedBy String?
+  revokedAt DateTime?
+  @@index([incidentId])
 }
