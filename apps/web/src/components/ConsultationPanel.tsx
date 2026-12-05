@@ -435,7 +435,7 @@ export function ConsultationPanel({ incidentId }: { incidentId: string }) {
             ref={remote}
             autoPlay
             playsInline
-            controls
+            aria-label="Response partner live video"
             onPlaying={() => setPlaybackBlocked(false)}
           />
           <span>Response partner</span>
