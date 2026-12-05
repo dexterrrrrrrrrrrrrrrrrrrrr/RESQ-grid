@@ -33,6 +33,8 @@ export function IncidentMessages({
   const [messages, setMessages] = useState<IncidentMessage[]>([]);
   const [body, setBody] = useState('');
   const [busy, setBusy] = useState(false);
+  const [acknowledging, setAcknowledging] = useState<string | null>(null);
+  const acknowledgementRequest = useRef<AbortController | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [sendError, setSendError] = useState('');
@@ -87,6 +89,7 @@ export function IncidentMessages({
       mounted.current = false;
       pending?.abort();
       sending.current?.abort();
+      acknowledgementRequest.current?.abort();
       olderRequest.current?.abort();
       clearInterval(timer);
       window.removeEventListener('resq-incident-update', changed);
@@ -154,7 +157,7 @@ export function IncidentMessages({
       setBody('');
       retry.current = null;
       setNotice(
-        'Saved to this request. Reading by the other team has not been confirmed.',
+        'Saved to this request. Look for an explicit acknowledgement from the receiving team.',
       );
     } catch (error) {
       if (!controller.signal.aborted)
@@ -169,6 +172,41 @@ export function IncidentMessages({
       if (!controller.signal.aborted) setBusy(false);
     }
   }
+  async function acknowledge(id: string) {
+    if (closed || acknowledgementRequest.current) return;
+    const controller = new AbortController();
+    acknowledgementRequest.current = controller;
+    setAcknowledging(id);
+    setSendError('');
+    setNotice('');
+    try {
+      const message = IncidentMessageSchema.parse(
+        await api(`/incidents/${incidentId}/messages/${id}/acknowledge`, {
+          method: 'POST',
+          body: '{}',
+          signal: AbortSignal.any([
+            controller.signal,
+            AbortSignal.timeout(10000),
+          ]),
+        }),
+      );
+      if (controller.signal.aborted || !mounted.current) return;
+      setMessages((current) => mergeMessages(current, [message]));
+      setNotice(
+        'Your acknowledgement was saved. It confirms receipt, not that an action is complete.',
+      );
+    } catch (error) {
+      if (!controller.signal.aborted && mounted.current)
+        setSendError(
+          `Acknowledgement is unconfirmed. You can safely retry. ${(error as Error).message}`,
+        );
+    } finally {
+      if (acknowledgementRequest.current === controller) {
+        acknowledgementRequest.current = null;
+        if (mounted.current) setAcknowledging(null);
+      }
+    }
+  }
   return (
     <section
       className="workspace-card settings-card"
@@ -178,7 +216,10 @@ export function IncidentMessages({
       <p>
         Visible to you, the command center and the crew/hospital assigned to
         this request. Send practical details such as access directions. This
-        does not replace calling emergency services.
+        does not replace calling emergency services. Use “Confirm I've read” to
+        explicitly acknowledge another person's message. Opening the page never
+        sends a read receipt. Confirmation does not mean an instruction has been
+        carried out.
       </p>
       {loadError && (
         <p className="form-error" role="alert">
@@ -215,6 +256,33 @@ export function IncidentMessages({
               <time dateTime={message.createdAt}>
                 {new Date(message.createdAt).toLocaleString()}
               </time>
+              {message.acknowledgements.length ? (
+                <ul aria-label="Confirmed readers">
+                  {message.acknowledgements.map((a, index) => (
+                    <li key={index}>
+                      Confirmed by {a.name} · {labels[a.role]} ·{' '}
+                      <time dateTime={a.at}>
+                        {new Date(a.at).toLocaleString()}
+                      </time>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p>No one has confirmed reading this message yet.</p>
+              )}
+              {message.acknowledgedByMe ? (
+                <p>You confirmed reading this message.</p>
+              ) : !message.isOwn && !closed ? (
+                <Button
+                  variant="outline"
+                  disabled={acknowledging !== null}
+                  onClick={() => void acknowledge(message.id)}
+                >
+                  {acknowledging === message.id
+                    ? 'Confirming…'
+                    : "Confirm I've read"}
+                </Button>
+              ) : null}
             </li>
           ))}
         </ol>
