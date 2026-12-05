@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { PlaceSchema } from '@resq/shared';
 import { z } from 'zod';
 import { api } from '../lib/api';
@@ -18,6 +18,7 @@ export function LocationPicker({
   const [latitudeDraft, setLatitudeDraft] = useState('');
   const [longitudeDraft, setLongitudeDraft] = useState('');
   function coordinates(latitude: string, longitude: string) {
+    stopGps();
     setLatitudeDraft(latitude);
     setLongitudeDraft(longitude);
     const lat = Number(latitude),
@@ -41,15 +42,52 @@ export function LocationPicker({
   const [results, setResults] = useState<LocationPoint[]>([]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState('');
+  const [progress, setProgress] = useState('');
+  const gps = useRef<AbortController | null>(null);
+  useEffect(
+    () => () => {
+      gps.current?.abort();
+      gps.current = null;
+    },
+    [],
+  );
+  function stopGps() {
+    gps.current?.abort();
+    gps.current = null;
+    setProgress('');
+    setBusy('');
+  }
+  function selectPoint(point: LocationPoint | null) {
+    stopGps();
+    onChange(point);
+  }
   async function locate() {
+    gps.current?.abort();
+    const controller = new AbortController();
+    gps.current = controller;
     setBusy('gps');
     setError('');
+    setProgress('Asking your device for its location…');
     try {
-      onChange(await getLocation());
+      const point = await getLocation({
+        signal: controller.signal,
+        onRetry: () =>
+          setProgress('Still locating… You can select a map point instead.'),
+      });
+      if (!controller.signal.aborted) {
+        onChange(point);
+        setProgress('');
+      }
     } catch (e) {
-      setError((e as Error).message);
+      if (!controller.signal.aborted) {
+        setError((e as Error).message);
+        setProgress('');
+      }
     } finally {
-      setBusy('');
+      if (gps.current === controller) {
+        gps.current = null;
+        setBusy('');
+      }
     }
   }
   async function search() {
@@ -81,6 +119,12 @@ export function LocationPicker({
       >
         {busy === 'gps' ? 'Finding your location…' : 'Use my current location'}
       </Button>
+      {progress && <p role="status">{progress}</p>}
+      {busy === 'gps' && (
+        <Button type="button" variant="outline" onClick={stopGps}>
+          Stop locating and choose manually
+        </Button>
+      )}
       <div className="address-search">
         <input
           aria-label="Search address or landmark"
@@ -109,7 +153,7 @@ export function LocationPicker({
               <button
                 type="button"
                 onClick={() => {
-                  onChange({ ...p, name: p.name.slice(0, 160) });
+                  selectPoint({ ...p, name: p.name.slice(0, 160) });
                   setResults([]);
                 }}
               >
@@ -127,7 +171,7 @@ export function LocationPicker({
       <MapPanel
         points={value ? [{ id: 'selected', title: value.name, ...value }] : []}
         onSelect={(p) =>
-          onChange({
+          selectPoint({
             ...p,
             name: `Selected location (${p.latitude.toFixed(5)}, ${p.longitude.toFixed(5)})`,
           })
@@ -146,6 +190,7 @@ export function LocationPicker({
         <input
           value={value?.name ?? nameDraft}
           onChange={(e) => {
+            stopGps();
             setNameDraft(e.target.value);
             if (value) onChange({ ...value, name: e.target.value });
           }}
