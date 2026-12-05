@@ -1,3 +1,4 @@
+import { VoiceSos } from '../components/VoiceSos';
 import { ResponseAttention } from '../components/ResponseAttention';
 import { filterRequests, type RequestFilter } from '../lib/response-review';
 import { Link } from 'react-router';
@@ -726,6 +727,7 @@ function RequestDialog({
   const dialog = useRef<HTMLDialogElement>(null);
   const requestKey = useRef(crypto.randomUUID());
   const [location, setLocation] = useState<LocationPoint | null>(null);
+  const [description, setDescription] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -781,10 +783,13 @@ function RequestDialog({
           Tell your connected response team what happened and where to find you.
           This app does not replace your local emergency telephone service.
         </p>
+        <VoiceSos hasLocation={!!location} onUse={setDescription} />
         <label>
           What happened?
           <textarea
             name="description"
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
             rows={3}
             minLength={5}
             maxLength={500}
