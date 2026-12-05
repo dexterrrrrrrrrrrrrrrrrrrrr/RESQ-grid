@@ -95,6 +95,9 @@ try {
     launch(process.execPath, ['scripts/database.mjs']);
     await waitForDatabase();
   }
+  const assets = launch(process.execPath, ['scripts/report-assets.mjs'], false);
+  if ((await new Promise((resolve) => assets.on('exit', resolve))) !== 0)
+    throw new Error('Report reader assets could not be prepared.');
   const migration = launch('npm', ['run', 'db:migrate'], false);
   const migrationCode = await new Promise((resolve) =>
     migration.on('exit', resolve),

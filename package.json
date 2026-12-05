@@ -15,7 +15,7 @@
     "ai:setup": "node scripts/ai-setup.mjs",
     "dev": "node scripts/dev.mjs",
     "dev:db": "node scripts/database.mjs",
-    "build": "npm run build -w @resq/shared && npm run build -w @resq/api && npm run build -w @resq/web && node scripts/build-sw.mjs",
+    "build": "node scripts/report-assets.mjs && npm run build -w @resq/shared && npm run build -w @resq/api && npm run build -w @resq/web && node scripts/build-sw.mjs",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "lint": "eslint . && .venv/bin/ruff check services/intelligence",
     "format": "prettier --write .",
@@ -39,7 +39,9 @@
     "phone:check": "node scripts/phone-check.mjs",
     "phone:preview": "node scripts/phone-preview.mjs",
     "phone:lan:prepare": "node scripts/phone-lan-prepare.mjs",
-    "phone:lan:start": "node scripts/phone-lan-start.mjs"
+    "phone:lan:start": "node scripts/phone-lan-start.mjs",
+    "report:assets": "node scripts/report-assets.mjs",
+    "verify:reports": "tsx scripts/verify-reports.ts"
   },
   "dependencies": {
     "dotenv": "^16.5.0"

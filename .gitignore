@@ -15,3 +15,5 @@ coverage/
 *.pem
 *.key
 apps/api/src/generated/
+
+apps/web/public/report-reader/
