@@ -184,6 +184,7 @@ model EmergencyIncident {
   history       EmergencyStatusHistory[]
   auditEvents   AuditEvent[]
   consultations Consultation[]
+  receipts      MutationReceipt[]
 
   @@index([patientId, createdAt])
   @@index([status, createdAt])
@@ -258,4 +259,13 @@ model Consultation {
   endedAt    DateTime?
 
   @@index([incidentId, createdAt])
+}
+
+model MutationReceipt {
+  id          String            @id
+  actorId     String
+  incidentId  String
+  incident    EmergencyIncident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  fingerprint String
+  createdAt   DateTime          @default(now())
 }
