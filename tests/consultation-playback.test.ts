@@ -65,6 +65,10 @@ it('offers an explicit playback action after autoplay is blocked, clears it afte
         .find((b) => b.textContent === 'Join consultation')!
         .click(),
     );
+    const partner = host.querySelector(
+      'video[aria-label="Response partner live video"]',
+    );
+    expect(partner?.hasAttribute('controls')).toBe(false);
     await act(async () => mocks.handlers.get('connect')!());
     await act(async () => peers[0].ontrack!({ streams: [media] }));
     const resume = Array.from(host.querySelectorAll('button')).find(
