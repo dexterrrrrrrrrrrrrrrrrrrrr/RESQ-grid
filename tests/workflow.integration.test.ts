@@ -372,6 +372,37 @@ describe.skipIf(process.env.RUN_DB_TESTS !== '1')(
       expect(socket.connected).toBe(true);
       socket.disconnect();
     }, 10000);
+    it('makes an explicitly registered vehicle live even when the account previously had a sample vehicle', async () => {
+      await db.ambulance.update({
+        where: { id: ambulanceId },
+        data: { synthetic: true },
+      });
+      const liveApp = createApp(
+        { checkDatabase: async () => {}, checkIntelligence: async () => {} },
+        origin,
+        auth,
+        createEmergencyRouter(db, auth, (id) => events.publish(id)),
+      );
+      const before = await request(liveApp)
+        .get('/network')
+        .set('Cookie', users.crew.cookie);
+      expect(before.body.ambulances).toHaveLength(0);
+      const registered = await post('crew', '/network/vehicle', {
+        label: `TEST-${fixture.slice(0, 20)}`,
+        status: 'AVAILABLE',
+      });
+      expect(registered.status).toBe(200);
+      const after = await request(liveApp)
+        .get('/network')
+        .set('Cookie', users.crew.cookie);
+      expect(after.body.ambulances.map((a: { id: string }) => a.id)).toContain(
+        ambulanceId,
+      );
+      expect(
+        (await db.ambulance.findUniqueOrThrow({ where: { id: ambulanceId } }))
+          .synthetic,
+      ).toBe(false);
+    });
     it('live dispatch rejects missing GPS and accepts only current owner telemetry', async () => {
       const realApp = createApp(
         { checkDatabase: async () => {}, checkIntelligence: async () => {} },
