@@ -15,6 +15,7 @@ export function ConsultationPanel({ incidentId }: { incidentId: string }) {
   const peer = useRef<RTCPeerConnection | null>(null);
   const socket = useRef<Socket | null>(null);
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const deadlines = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const candidates = useRef<RTCIceCandidateInit[]>([]);
   const initiator = useRef(false);
   const makingOffer = useRef(false);
@@ -27,10 +28,13 @@ export function ConsultationPanel({ incidentId }: { incidentId: string }) {
   const [audioOnly, setAudioOnly] = useState(false);
   const [relay, setRelay] = useState(false);
   const [quality, setQuality] = useState('');
+  const [mediaNotice, setMediaNotice] = useState('');
   const [playbackBlocked, setPlaybackBlocked] = useState(false);
   const [incoming, setIncoming] = useState({ audio: false, video: false });
   function cleanup() {
     generation.current++;
+    for (const deadline of deadlines.current.values()) clearTimeout(deadline);
+    deadlines.current.clear();
     if (timer.current) clearInterval(timer.current);
     timer.current = null;
     peer.current?.close();
@@ -52,6 +56,7 @@ export function ConsultationPanel({ incidentId }: { incidentId: string }) {
     setQuality('');
     setPlaybackBlocked(false);
     setIncoming({ audio: false, video: false });
+    setMediaNotice('');
     setStatus(message);
   }
   useEffect(() => () => cleanup(), [incidentId]);
@@ -64,6 +69,7 @@ export function ConsultationPanel({ incidentId }: { incidentId: string }) {
     setQuality('');
     setPlaybackBlocked(false);
     setIncoming({ audio: false, video: false });
+    setMediaNotice('');
     setStatus('Requesting camera and microphone access');
     try {
       if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia)
@@ -76,23 +82,50 @@ export function ConsultationPanel({ incidentId }: { incidentId: string }) {
       }>('/rtc/config');
       if (attempt !== generation.current) return;
       setRelay(config.relayConfigured);
-      const media = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: true },
-        video: audioOnly
-          ? false
-          : {
-              width: { ideal: 640 },
-              height: { ideal: 360 },
-              frameRate: { ideal: 20, max: 24 },
-            },
-      });
+      let media: MediaStream;
+      try {
+        media = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true },
+          video: audioOnly
+            ? false
+            : {
+                width: { ideal: 640 },
+                height: { ideal: 360 },
+                frameRate: { ideal: 20, max: 24 },
+              },
+        });
+      } catch (error) {
+        if (attempt !== generation.current) return;
+        if (
+          audioOnly ||
+          ![
+            'NotFoundError',
+            'NotReadableError',
+            'OverconstrainedError',
+          ].includes((error as Error).name)
+        )
+          throw error;
+        setStatus('Camera unavailable; trying microphone only');
+        media = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true },
+          video: false,
+        });
+        if (attempt === generation.current)
+          setMediaNotice(
+            'Camera unavailable. You joined with microphone only; no video is being sent.',
+          );
+      }
       if (attempt !== generation.current) {
         media.getTracks().forEach((t) => t.stop());
         return;
       }
       stream.current = media;
       if (local.current) local.current.srcObject = media;
-      setCamera(!audioOnly);
+      const hasVideo = media
+        .getTracks()
+        .some((track) => track.kind === 'video');
+      setCamera(hasVideo);
+      setAudioOnly(!hasVideo);
       setMic(true);
       const response = await api<{ id: string }>(
         `/incidents/${incidentId}/call`,
@@ -111,6 +144,23 @@ export function ConsultationPanel({ incidentId }: { incidentId: string }) {
         leave('Unable to connect');
         setError(message);
       };
+      const clearDeadline = (key: string) => {
+        const deadline = deadlines.current.get(key);
+        if (deadline !== undefined) clearTimeout(deadline);
+        deadlines.current.delete(key);
+      };
+      const watch = (key: string, message: string, milliseconds = 30000) => {
+        if (deadlines.current.has(key)) return;
+        deadlines.current.set(
+          key,
+          setTimeout(() => fail(message), milliseconds),
+        );
+      };
+      watch(
+        'joining',
+        'The consultation did not connect in time. Camera and microphone stopped. Check your connection and rejoin.',
+        20000,
+      );
       const signal = (type: string, payload: unknown) => {
         if (!current()) return;
         connection
@@ -148,6 +198,12 @@ export function ConsultationPanel({ incidentId }: { incidentId: string }) {
           );
           return;
         }
+        if (pc.connectionState === 'connected') clearDeadline('media');
+        else if (['connecting', 'disconnected'].includes(pc.connectionState))
+          watch(
+            'media',
+            'The media connection did not recover within 30 seconds. Camera and microphone stopped. Rejoin, or try microphone only.',
+          );
         setStatus(
           pc.connectionState === 'connected'
             ? 'Connected'
@@ -174,6 +230,9 @@ export function ConsultationPanel({ incidentId }: { incidentId: string }) {
                 );
                 return;
               }
+              clearDeadline('joining');
+              clearDeadline('signaling');
+              setError('');
               initiator.current = !!ack.initiator;
               setStatus('Waiting for the other response team');
               setBusy(false);
@@ -187,7 +246,13 @@ export function ConsultationPanel({ incidentId }: { incidentId: string }) {
         ),
       );
       connection.on('disconnect', () => {
-        if (current()) setStatus('Signaling interrupted; reconnecting');
+        if (current()) {
+          setStatus('Signaling interrupted; reconnecting (up to 30 seconds)');
+          watch(
+            'signaling',
+            'The response-team connection did not recover within 30 seconds. Camera and microphone stopped. Rejoin to confirm access and reconnect.',
+          );
+        }
       });
       connection.on('rtc:peers', async ({ count }: { count: number }) => {
         if (!current()) return;
@@ -459,12 +524,14 @@ export function ConsultationPanel({ incidentId }: { incidentId: string }) {
           </Button>
         </div>
       )}
+      {mediaNotice && <p role="status">{mediaNotice}</p>}
       {quality && <p>{quality}</p>}
       <p className="input-note">
         {relay
           ? 'A self-hosted TURN relay is configured.'
           : 'Uses direct WebRTC connections. Restrictive mobile or corporate networks may require a self-hosted TURN relay.'}{' '}
-        No recording is performed.
+        Interrupted media or signaling stops camera and microphone after 30
+        seconds. No recording is performed.
       </p>
       {error && (
         <p className="form-error" role="alert">
