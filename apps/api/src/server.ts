@@ -2,9 +2,11 @@ import 'dotenv/config';
 import { createDatabase } from './database.js';
 import { HealthSchema, PortSchema } from '@resq/shared';
 import { z } from 'zod';
+import { createAuth } from './auth.js';
 import { createApp } from './app.js';
 const config = z
   .object({
+    BETTER_AUTH_SECRET: z.string().min(32),
     DATABASE_URL: z
       .string()
       .url()
@@ -39,6 +41,7 @@ const app = createApp(
     },
   },
   env.WEB_ORIGIN,
+  createAuth(prisma, env.BETTER_AUTH_SECRET, env.WEB_ORIGIN),
 );
 const server = app.listen(env.API_PORT, '127.0.0.1', () =>
   console.log(`API listening on http://localhost:${env.API_PORT}`),
