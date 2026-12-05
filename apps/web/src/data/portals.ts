@@ -146,6 +146,14 @@ export const portals: Record<Role, PortalConfig> = {
     accent: 'teal',
     modules: [
       {
+        path: 'planning',
+        label: 'Disaster planning',
+        icon: MapPinned,
+        title: 'Disaster planning',
+        description:
+          'Evaluate scenarios against the connected response network.',
+      },
+      {
         path: 'map',
         label: 'Map & location',
         icon: MapPinned,
