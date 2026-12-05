@@ -112,7 +112,12 @@ try {
     '8000',
   ]);
   launch('npm', ['run', 'dev', '-w', '@resq/api']);
-  launch('npm', ['run', 'dev', '-w', '@resq/web']);
+  launch('npm', [
+    'run',
+    process.env.RESQ_PREVIEW === '1' ? 'preview' : 'dev',
+    '-w',
+    '@resq/web',
+  ]);
   console.log(
     'Starting RESQ Grid at http://localhost:5173. Ctrl+C stops all services.',
   );
