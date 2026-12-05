@@ -56,6 +56,14 @@ Assigned crew and receiving hospital can open a WebRTC consultation. Signaling c
 
 Hospital confirmation precedes transport. Admission releases the ambulance and moves a reserved bed to occupied. Hospital staff can save clinical handovers, assign their own doctors and discharge an admitted patient. Discharge releases the occupied bed exactly once. Capacity edits reject stale versions and totals below reserved + occupied. The directory is staff-entered, not an external medical registry. Dispatch urgency and capabilities are operational inputs, not automated diagnosis.
 
+## Voice-assisted SOS
+
+Citizen → Request help → **Talk through your SOS**: record a short update with browser speech recognition, or type into Spoken details. Review the transcript, select **Prepare with AI**, then **Use this draft in my SOS**. Confirm the actual map location and send explicitly. No SOS is created by the assistant.
+
+AI drafting runs on this Mac using free Ollama + NVIDIA Nemotron. Install [Ollama](https://ollama.com), keep its local service running, then run `npm run ai:setup` to download `nemotron-3-nano:4b` (about 2.9 GB). The app works without AI; it shows unavailable status and preserves manual SOS. Browser dictation requires a compatible browser and microphone permission; its speech provider may process audio externally. This is not guaranteed offline speech recognition. The app stores no recordings.
+
+The model extracts quoted facts and a reported landmark. Server checks reject details absent from the transcript. It cannot diagnose, choose urgency, set coordinates or dispatch a crew. Users must check for omitted details too. There are no model tool calls or autonomous clinical agents. See [voice and sync verification](docs/VOICE_SOS_AND_SYNC.md) for actual checks and remaining physical-device checks.
+
 ## Free components and limits
 
 No paid subscription, paid API, proprietary map key or hosted video account is required. Maps use Leaflet + OpenStreetMap tiles, explicit cached Nominatim search and OSRM routing. Optimization runs locally with OR-Tools and NetworkX. Data uses PostgreSQL/Prisma; offline storage uses IndexedDB/Dexie; consultations use WebRTC/Socket.IO and optional free coturn software.
