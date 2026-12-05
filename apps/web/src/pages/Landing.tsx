@@ -9,6 +9,7 @@ import {
   Activity,
   MapPin,
 } from 'lucide-react';
+import { InstallApp } from '../components/InstallApp';
 import { Brand } from '../components/Brand';
 import { useSession } from '../lib/session';
 import { portalPath, portals } from '../data/portals';
@@ -26,11 +27,8 @@ export function Landing() {
           >
             {user ? 'My workspace' : 'Sign in'}
           </Link>
-          <Link
-            className="button primary"
-            to={user ? portalPath(user.role) : '/signup'}
-          >
-            {user ? 'Open workspace' : 'Create an account'}
+          <Link className="button primary" to="/sos">
+            SOS · Get help
           </Link>
         </nav>
       </header>
@@ -46,15 +44,13 @@ export function Landing() {
               <span>Everyone connected.</span>
             </h1>
             <p>
-              Care starts with connection. RESQ Grid brings citizens, ambulance
-              crews, hospitals, and response teams into one coordinated network.
+              Need help now? Open SOS without creating an account. Share your
+              location, speak or type if you can, and track your request with
+              the connected response team.
             </p>
             <div className="hero-actions">
-              <Link
-                className="button primary"
-                to={user ? portalPath(user.role) : '/signup'}
-              >
-                {user ? 'Go to my workspace' : 'Get started'}
+              <Link className="button primary" to="/sos">
+                SOS · Get help now
               </Link>
               <a className="button secondary" href="#connected-care">
                 Explore the network
@@ -62,7 +58,10 @@ export function Landing() {
             </div>
             <div className="hero-note">
               <ShieldCheck size={18} />
-              <span>Separate workspaces. Access built around your role.</span>
+              <span>
+                No login needed for citizen SOS. Private access for response
+                teams.
+              </span>
             </div>
           </div>
           <div
@@ -136,13 +135,13 @@ export function Landing() {
               <br />A workspace made for you.
             </h2>
           </div>
-          <Link
-            className="button primary"
-            to={user ? portalPath(user.role) : '/signup'}
-          >
-            {user ? 'Open my workspace' : 'Create your account'}
+          <Link className="button primary" to="/sos">
+            Open SOS
           </Link>
         </section>
+        <div className="landing-install">
+          <InstallApp />
+        </div>
       </main>
       <footer className="public-footer">
         <Brand />

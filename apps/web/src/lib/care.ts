@@ -20,6 +20,7 @@ export function useCare() {
     ambulances: [],
   });
   const [loading, setLoading] = useState(true);
+  const [dataOwner, setDataOwner] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [live, setLive] = useState(false);
   const refresh = useCallback(async () => {
@@ -34,6 +35,7 @@ export function useCare() {
           : api<unknown>('/network', { signal: controller.signal }),
       ]);
       if (controller.signal.aborted) return;
+      setDataOwner(userId ?? null);
       setIncidents(IncidentListSchema.parse(requests));
       setNetwork(NetworkSchema.parse(resources));
       if (user)
@@ -51,6 +53,7 @@ export function useCare() {
           : null;
       if (controller.signal.aborted) return;
       if (cached) {
+        setDataOwner(userId ?? null);
         setIncidents(cached.incidents);
         setNetwork(cached.network);
         setError(
@@ -88,5 +91,12 @@ export function useCare() {
       socket.disconnect();
     };
   }, [userId, refresh]);
-  return { incidents, network, loading, error, live, refresh };
+  return {
+    incidents: dataOwner === userId ? incidents : [],
+    network: dataOwner === userId ? network : { hospitals: [], ambulances: [] },
+    loading,
+    error,
+    live,
+    refresh,
+  };
 }
