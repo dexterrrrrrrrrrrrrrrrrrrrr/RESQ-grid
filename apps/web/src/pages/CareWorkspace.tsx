@@ -1,3 +1,4 @@
+import { Link } from 'react-router';
 import { CrewHandover } from './HospitalWorkspace';
 import { RequirementEditor } from '../components/RequirementEditor';
 import { submitDurable } from '../lib/offline';
@@ -164,6 +165,29 @@ export function CareWorkspace({ section = 'overview' }: { section?: string }) {
         </div>
       </div>
       <LiveOperations role={user.role} network={network} refresh={refresh} />
+      {user.role === 'AMBULANCE' && (
+        <section className="workspace-card settings-card">
+          <h2>QR hospital handover</h2>
+          <p>
+            Open your assigned request below. Accept → Start response → Arrived
+            at scene → Start hospital journey → Arrived at hospital.
+          </p>
+          <p>
+            Once the hospital has confirmed and transport has started, the
+            request’s Patient handover section shows{' '}
+            <strong>Create new handover QR</strong>. The hospital scans it in{' '}
+            <strong>Patient care → Receive crew handover</strong> after you mark
+            arrival.
+          </p>
+          {!active.length && (
+            <p>
+              The QR becomes available when you have an active assignment. There
+              is no patient handover code to issue yet.
+            </p>
+          )}
+          <Link to="/ambulance/assignments">View my assignments</Link>
+        </section>
+      )}
       <div className="care-metrics">
         <Metric
           label={
