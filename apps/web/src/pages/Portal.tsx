@@ -1,3 +1,5 @@
+import { OfflineStatus } from '../components/OfflineStatus';
+import { offlineEnabled, offlineDb, cachedProfile } from '../lib/offline';
 import { PlanningWorkspace } from './PlanningWorkspace';
 import { MapWorkspace } from './MapWorkspace';
 import { CareWorkspace } from './CareWorkspace';
@@ -29,7 +31,7 @@ import {
 import { Brand } from '../components/Brand';
 import { Button } from '../components/ui/button';
 import { useSession } from '../lib/session';
-import { api, HttpError } from '../lib/api';
+import { api, HttpError, NetworkError } from '../lib/api';
 import { commonNavigation, portals, portalPath } from '../data/portals';
 
 export function PortalLayout() {
@@ -56,8 +58,25 @@ export function PortalLayout() {
       .then((raw) => {
         if (!controller.signal.aborted) setData(PortalSchema.parse(raw));
       })
-      .catch((err) => {
+      .catch(async (err) => {
         if (controller.signal.aborted) return;
+        if (
+          err instanceof NetworkError &&
+          userId &&
+          (await offlineEnabled(userId))
+        ) {
+          const cached = await cachedProfile();
+          if (cached?.id === userId) {
+            setData(
+              PortalSchema.parse({
+                role,
+                user: cached,
+                capabilities: ['offline'],
+              }),
+            );
+            return;
+          }
+        }
         if (err instanceof HttpError && err.status === 401) setUser(null);
         else
           setError(
@@ -89,6 +108,14 @@ export function PortalLayout() {
     );
   const config = portals[role];
   async function logout() {
+    if (
+      user &&
+      (await offlineDb.outbox.where('ownerId').equals(user.id).count()) > 0 &&
+      !window.confirm(
+        'Sign out and discard unsent updates stored on this device?',
+      )
+    )
+      return;
     setSigningOut(true);
     setError('');
     try {
@@ -198,6 +225,7 @@ export function PortalLayout() {
           </div>
         </header>
         <main className="workspace-main">
+          <OfflineStatus />
           {error && (
             <div className="form-error workspace-error" role="alert">
               <CircleAlert size={20} />
