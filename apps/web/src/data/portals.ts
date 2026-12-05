@@ -41,6 +41,13 @@ export const portals: Record<Role, PortalConfig> = {
     accent: 'teal',
     modules: [
       {
+        path: 'map',
+        label: 'Map & location',
+        icon: MapPinned,
+        title: 'Live maps',
+        description: 'Device GPS, address search and OpenStreetMap.',
+      },
+      {
         path: 'requests',
         label: 'My requests',
         icon: ClipboardList,
@@ -68,6 +75,13 @@ export const portals: Record<Role, PortalConfig> = {
     icon: Ambulance,
     accent: 'blue',
     modules: [
+      {
+        path: 'map',
+        label: 'Map & location',
+        icon: MapPinned,
+        title: 'Live maps',
+        description: 'Device GPS, address search and OpenStreetMap.',
+      },
       {
         path: 'assignments',
         label: 'Assignments',
@@ -97,6 +111,20 @@ export const portals: Record<Role, PortalConfig> = {
     accent: 'violet',
     modules: [
       {
+        path: 'map',
+        label: 'Map & location',
+        icon: MapPinned,
+        title: 'Live maps',
+        description: 'Device GPS, address search and OpenStreetMap.',
+      },
+      {
+        path: 'care',
+        label: 'Patient care',
+        icon: FileHeart,
+        title: 'Hospital care',
+        description: 'Doctor assignment, clinical handover and discharge.',
+      },
+      {
         path: 'arrivals',
         label: 'Incoming patients',
         icon: ClipboardList,
@@ -125,6 +153,28 @@ export const portals: Record<Role, PortalConfig> = {
     accent: 'teal',
     modules: [
       {
+        path: 'team',
+        label: 'Team access',
+        icon: UserRound,
+        title: 'Team access',
+        description: 'Invite hospital and ambulance teammates.',
+      },
+      {
+        path: 'planning',
+        label: 'Disaster planning',
+        icon: MapPinned,
+        title: 'Disaster planning',
+        description:
+          'Evaluate scenarios against the connected response network.',
+      },
+      {
+        path: 'map',
+        label: 'Map & location',
+        icon: MapPinned,
+        title: 'Live maps',
+        description: 'Device GPS, address search and OpenStreetMap.',
+      },
+      {
         path: 'incidents',
         label: 'Incidents',
         icon: ClipboardList,
@@ -134,7 +184,7 @@ export const portals: Record<Role, PortalConfig> = {
       },
       {
         path: 'coverage',
-        label: 'Response network',
+        label: 'Coverage & readiness',
         icon: MapPinned,
         title: 'Understand your response network',
         description:
