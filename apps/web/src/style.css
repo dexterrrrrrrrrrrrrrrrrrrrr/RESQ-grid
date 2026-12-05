@@ -3003,3 +3003,54 @@ textarea::placeholder {
   flex-wrap: wrap;
   gap: 10px;
 }
+.offline-status {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  border: 1px solid #dce5e5;
+  border-radius: 10px;
+  padding: 12px 16px;
+  background: #fff;
+  margin-bottom: 24px;
+  font-size: 14px;
+}
+.offline-status > div {
+  display: grid;
+  gap: 4px;
+}
+.offline-status span {
+  color: #5b7378;
+}
+.offline-status.disconnected {
+  border-color: #d3a75a;
+  background: #fffaf0;
+}
+.offline-status details[open] {
+  position: relative;
+}
+.offline-status summary {
+  cursor: pointer;
+  color: #245e58;
+  font-weight: 600;
+}
+.offline-status details > p {
+  max-width: 650px;
+  line-height: 1.6;
+}
+.offline-status details button {
+  margin: 8px;
+}
+.offline-status ul {
+  padding-left: 18px;
+  max-width: 700px;
+}
+.offline-status li {
+  line-height: 1.8;
+}
+@media (max-width: 700px) {
+  .offline-status {
+    display: grid;
+  }
+}
