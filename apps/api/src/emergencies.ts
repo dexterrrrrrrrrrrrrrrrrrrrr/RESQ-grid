@@ -1,0 +1,521 @@
+import express from 'express';
+import { fromNodeHeaders } from 'better-auth/node';
+import { z } from 'zod';
+import {
+  CreateIncidentSchema,
+  EmergencyStatusSchema,
+  IncidentSchema,
+  NextStatus,
+  PublicUserSchema,
+  type PublicUser,
+} from '@resq/shared';
+import { Prisma } from './generated/prisma/client.js';
+import type { createDatabase } from './database.js';
+import type { Auth } from './auth.js';
+type Database = ReturnType<typeof createDatabase>;
+export class WorkflowError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+export const incidentInclude = {
+  patient: { include: { user: true } },
+  assignment: { include: { ambulance: { include: { crew: true } } } },
+  reservation: { include: { resource: { include: { hospital: true } } } },
+  history: { include: { actor: true }, orderBy: { createdAt: 'asc' as const } },
+} satisfies Prisma.EmergencyIncidentInclude;
+type Detail = Prisma.EmergencyIncidentGetPayload<{
+  include: typeof incidentInclude;
+}>;
+export function visibleTo(incident: Detail, user: PublicUser) {
+  return (
+    user.role === 'COMMAND' ||
+    (user.role === 'CITIZEN' && incident.patient.userId === user.id) ||
+    (user.role === 'AMBULANCE' &&
+      incident.assignment?.ambulance.crewId === user.id) ||
+    (user.role === 'HOSPITAL' &&
+      incident.reservation?.resource.hospital.staffUserId === user.id)
+  );
+}
+export function serializeIncident(row: Detail) {
+  return IncidentSchema.parse({
+    id: row.id,
+    description: row.description,
+    location: row.location,
+    latitude: row.latitude,
+    longitude: row.longitude,
+    status: row.status,
+    createdAt: row.createdAt.toISOString(),
+    citizenName: row.patient.user.name,
+    ambulance: row.assignment
+      ? {
+          id: row.assignment.ambulance.id,
+          label: row.assignment.ambulance.label,
+          crewName: row.assignment.ambulance.crew?.name ?? null,
+        }
+      : null,
+    hospital: row.reservation
+      ? {
+          id: row.reservation.resource.hospital.id,
+          name: row.reservation.resource.hospital.name,
+          confirmation: row.reservation.status,
+        }
+      : null,
+    history: row.history.map((h) => ({
+      status: h.status,
+      note: h.note,
+      actor: h.actor.name,
+      at: h.createdAt.toISOString(),
+    })),
+  });
+}
+export function distance(
+  a: { latitude: number; longitude: number },
+  b: { latitude: number; longitude: number },
+) {
+  const rad = (v: number) => (v * Math.PI) / 180;
+  const h =
+    Math.sin(rad(b.latitude - a.latitude) / 2) ** 2 +
+    Math.cos(rad(a.latitude)) *
+      Math.cos(rad(b.latitude)) *
+      Math.sin(rad(b.longitude - a.longitude) / 2) ** 2;
+  return 6371 * 2 * Math.asin(Math.sqrt(Math.min(1, h)));
+}
+export async function serial<T>(
+  db: Database,
+  work: (tx: Prisma.TransactionClient) => Promise<T>,
+): Promise<T> {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    try {
+      return await db.$transaction(work, {
+        isolationLevel: 'Serializable',
+        timeout: 10000,
+      });
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2034' &&
+        attempt < 3
+      )
+        continue;
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        ['P2034', 'P2002'].includes(error.code)
+      )
+        throw new WorkflowError(
+          409,
+          'The response changed while you were working. Refresh and try again.',
+        );
+      throw error;
+    }
+  }
+  throw new WorkflowError(409, 'Please refresh and try again.');
+}
+async function record(
+  tx: Prisma.TransactionClient,
+  incidentId: string,
+  actorId: string,
+  status: Detail['status'],
+  note: string,
+) {
+  await tx.emergencyStatusHistory.create({
+    data: { incidentId, actorId, status, note },
+  });
+  await tx.auditEvent.create({ data: { incidentId, actorId, action: note } });
+}
+export function createEmergencyRouter(
+  db: Database,
+  auth: Auth,
+  publish: (id: string) => Promise<void>,
+) {
+  const router = express.Router();
+  router.use(['/incidents', '/network'], async (req, res, next) => {
+    try {
+      if (req.method !== 'GET') {
+        const origin = req.get('Origin');
+        if (!origin || !auth.options.trustedOrigins?.includes(origin)) {
+          res.status(403).json({ message: 'Request origin is not trusted.' });
+          return;
+        }
+      }
+      const session = await auth.api.getSession({
+        headers: fromNodeHeaders(req.headers),
+      });
+      if (!session) {
+        res.status(401).json({ message: 'Please sign in again.' });
+        return;
+      }
+      res.locals.user = PublicUserSchema.parse(session.user);
+      next();
+    } catch (error) {
+      next(error);
+    }
+  });
+  router.get('/incidents', async (_req, res) => {
+    const user: PublicUser = res.locals.user;
+    const where: Prisma.EmergencyIncidentWhereInput =
+      user.role === 'COMMAND'
+        ? {}
+        : user.role === 'CITIZEN'
+          ? { patient: { userId: user.id } }
+          : user.role === 'AMBULANCE'
+            ? { assignment: { ambulance: { crewId: user.id } } }
+            : {
+                reservation: {
+                  resource: { hospital: { staffUserId: user.id } },
+                },
+              };
+    const rows = await db.emergencyIncident.findMany({
+      where,
+      include: incidentInclude,
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    });
+    res.json(rows.map(serializeIncident));
+  });
+  router.get('/network', async (_req, res) => {
+    const user: PublicUser = res.locals.user;
+    if (user.role === 'CITIZEN') {
+      res.status(403).json({ message: 'This view is for response teams.' });
+      return;
+    }
+    const hospitals =
+      user.role === 'AMBULANCE'
+        ? []
+        : await db.hospital.findMany({
+            where: user.role === 'HOSPITAL' ? { staffUserId: user.id } : {},
+            select: {
+              id: true,
+              name: true,
+              address: true,
+              synthetic: true,
+              resources: {
+                select: {
+                  id: true,
+                  type: true,
+                  total: true,
+                  available: true,
+                  reserved: true,
+                  occupied: true,
+                },
+              },
+            },
+            orderBy: { name: 'asc' },
+          });
+    const ambulances =
+      user.role === 'HOSPITAL'
+        ? []
+        : await db.ambulance.findMany({
+            where: user.role === 'AMBULANCE' ? { crewId: user.id } : {},
+            select: { id: true, label: true, status: true, synthetic: true },
+            orderBy: { label: 'asc' },
+          });
+    res.json({ hospitals, ambulances });
+  });
+  router.get('/incidents/:id', async (req, res) => {
+    const row = await db.emergencyIncident.findUnique({
+      where: { id: req.params.id },
+      include: incidentInclude,
+    });
+    if (!row || !visibleTo(row, res.locals.user)) {
+      res.status(404).json({ message: 'Request not found.' });
+      return;
+    }
+    res.json(serializeIncident(row));
+  });
+  router.post('/incidents', async (req, res) => {
+    const user: PublicUser = res.locals.user;
+    if (user.role !== 'CITIZEN')
+      throw new WorkflowError(
+        403,
+        'Only citizens can create an emergency request.',
+      );
+    const parsed = CreateIncidentSchema.safeParse(req.body);
+    if (!parsed.success)
+      throw new WorkflowError(400, parsed.error.issues[0].message);
+    const input = parsed.data;
+    const result = await serial(db, async (tx) => {
+      const existing = await tx.emergencyIncident.findUnique({
+        where: { requestKey: input.requestKey },
+        include: incidentInclude,
+      });
+      if (existing) {
+        if (existing.patient.userId !== user.id)
+          throw new WorkflowError(
+            409,
+            'This request reference is already in use.',
+          );
+        return existing;
+      }
+      const active = await tx.emergencyIncident.count({
+        where: {
+          patient: { userId: user.id },
+          status: { notIn: ['COMPLETED', 'CANCELLED'] },
+        },
+      });
+      if (active >= 3)
+        throw new WorkflowError(
+          409,
+          'You already have three active requests. Please check your existing requests.',
+        );
+      const patient = await tx.patient.upsert({
+        where: { userId: user.id },
+        create: { userId: user.id },
+        update: {},
+      });
+      const row = await tx.emergencyIncident.create({
+        data: { ...input, patientId: patient.id },
+      });
+      await record(
+        tx,
+        row.id,
+        user.id,
+        'REQUESTED',
+        'Emergency request received',
+      );
+      return tx.emergencyIncident.findUniqueOrThrow({
+        where: { id: row.id },
+        include: incidentInclude,
+      });
+    });
+    res.status(201).json(serializeIncident(result));
+    void publish(result.id).catch(() => {});
+  });
+  router.post('/incidents/:id/assign', async (req, res) => {
+    const user: PublicUser = res.locals.user;
+    if (user.role !== 'COMMAND')
+      throw new WorkflowError(
+        403,
+        'Only the command center can assign response teams.',
+      );
+    const row = await serial(db, async (tx) => {
+      const incident = await tx.emergencyIncident.findUnique({
+        where: { id: req.params.id },
+        include: incidentInclude,
+      });
+      if (!incident) throw new WorkflowError(404, 'Request not found.');
+      if (incident.status !== 'REQUESTED')
+        throw new WorkflowError(
+          409,
+          'This request is already assigned or closed.',
+        );
+      const ambulances = await tx.ambulance.findMany({
+        where: {
+          status: 'AVAILABLE',
+          crewId: { not: null },
+          crew: { role: 'AMBULANCE' },
+        },
+      });
+      const resources = await tx.hospitalResource.findMany({
+        where: {
+          available: { gt: 0 },
+          type: 'GENERAL_BED',
+          hospital: { staff: { role: 'HOSPITAL' } },
+        },
+        include: { hospital: true },
+      });
+      // Baseline only: nearest eligible straight-line distance, stable ID tie-breaks.
+      const ambulance = ambulances
+        .filter((a) => distance(incident, a) <= 50)
+        .sort(
+          (a, b) =>
+            distance(incident, a) - distance(incident, b) ||
+            a.id.localeCompare(b.id),
+        )[0];
+      const resource = resources
+        .filter((r) => distance(incident, r.hospital) <= 50)
+        .sort(
+          (a, b) =>
+            distance(incident, a.hospital) - distance(incident, b.hospital) ||
+            a.id.localeCompare(b.id),
+        )[0];
+      if (!ambulance || !resource)
+        throw new WorkflowError(
+          409,
+          'No available crewed ambulance or hospital bed. Keep the request open and try again when resources are available.',
+        );
+      const a = await tx.ambulance.updateMany({
+        where: { id: ambulance.id, status: 'AVAILABLE' },
+        data: { status: 'ASSIGNED' },
+      });
+      const h = await tx.hospitalResource.updateMany({
+        where: { id: resource.id, available: { gt: 0 } },
+        data: { available: { decrement: 1 }, reserved: { increment: 1 } },
+      });
+      const i = await tx.emergencyIncident.updateMany({
+        where: { id: incident.id, status: 'REQUESTED' },
+        data: { status: 'ASSIGNED' },
+      });
+      if (a.count !== 1 || h.count !== 1 || i.count !== 1)
+        throw new WorkflowError(
+          409,
+          'A resource was just assigned. Please try again.',
+        );
+      await tx.ambulanceAssignment.create({
+        data: { incidentId: incident.id, ambulanceId: ambulance.id },
+      });
+      await tx.hospitalReservation.create({
+        data: { incidentId: incident.id, resourceId: resource.id },
+      });
+      await record(
+        tx,
+        incident.id,
+        user.id,
+        'ASSIGNED',
+        `Assigned ${ambulance.label}; bed reserved at ${resource.hospital.name}`,
+      );
+      return tx.emergencyIncident.findUniqueOrThrow({
+        where: { id: incident.id },
+        include: incidentInclude,
+      });
+    });
+    res.json(serializeIncident(row));
+    void publish(row.id).catch(() => {});
+  });
+  router.post('/incidents/:id/confirm', async (req, res) => {
+    const user: PublicUser = res.locals.user;
+    if (user.role !== 'HOSPITAL')
+      throw new WorkflowError(
+        403,
+        'Only hospital staff can confirm admission requests.',
+      );
+    const row = await serial(db, async (tx) => {
+      const incident = await tx.emergencyIncident.findUnique({
+        where: { id: req.params.id },
+        include: incidentInclude,
+      });
+      if (!incident || !visibleTo(incident, user))
+        throw new WorkflowError(404, 'Request not found.');
+      if (
+        !incident.reservation ||
+        incident.reservation.status !== 'PENDING' ||
+        ['COMPLETED', 'CANCELLED'].includes(incident.status)
+      )
+        throw new WorkflowError(
+          409,
+          'This hospital request has already been processed.',
+        );
+      await tx.hospitalReservation.update({
+        where: { id: incident.reservation.id },
+        data: { status: 'CONFIRMED' },
+      });
+      await record(
+        tx,
+        incident.id,
+        user.id,
+        incident.status,
+        'Hospital confirmed incoming patient',
+      );
+      return tx.emergencyIncident.findUniqueOrThrow({
+        where: { id: incident.id },
+        include: incidentInclude,
+      });
+    });
+    res.json(serializeIncident(row));
+    void publish(row.id).catch(() => {});
+  });
+  router.post('/incidents/:id/status', async (req, res) => {
+    const user: PublicUser = res.locals.user;
+    const target = z
+      .object({ status: EmergencyStatusSchema })
+      .safeParse(req.body);
+    if (!target.success)
+      throw new WorkflowError(400, 'Choose a valid response status.');
+    const row = await serial(db, async (tx) => {
+      const incident = await tx.emergencyIncident.findUnique({
+        where: { id: req.params.id },
+        include: incidentInclude,
+      });
+      if (!incident || !visibleTo(incident, user))
+        throw new WorkflowError(404, 'Request not found.');
+      const status = target.data.status;
+      const canCancel =
+        user.role === 'CITIZEN' &&
+        incident.status === 'REQUESTED' &&
+        status === 'CANCELLED';
+      const canAdmit =
+        user.role === 'HOSPITAL' &&
+        incident.status === 'ARRIVED' &&
+        status === 'COMPLETED';
+      const canAdvance =
+        user.role === 'AMBULANCE' &&
+        NextStatus[incident.status] === status &&
+        status !== 'COMPLETED';
+      if (!canCancel && !canAdmit && !canAdvance)
+        throw new WorkflowError(
+          409,
+          'This status change is not allowed for your role or the current request.',
+        );
+      if (
+        ['TO_HOSPITAL', 'COMPLETED'].includes(status) &&
+        incident.reservation?.status !== 'CONFIRMED'
+      )
+        throw new WorkflowError(
+          409,
+          'The hospital must confirm the incoming patient first.',
+        );
+      const update = await tx.emergencyIncident.updateMany({
+        where: { id: incident.id, status: incident.status },
+        data: { status },
+      });
+      if (update.count !== 1)
+        throw new WorkflowError(
+          409,
+          'This request was updated. Refresh and try again.',
+        );
+      if (canAdmit && incident.assignment && incident.reservation) {
+        await tx.ambulanceAssignment.update({
+          where: { id: incident.assignment.id },
+          data: { releasedAt: new Date() },
+        });
+        await tx.ambulance.update({
+          where: { id: incident.assignment.ambulanceId },
+          data: { status: 'AVAILABLE' },
+        });
+        await tx.hospitalReservation.update({
+          where: { id: incident.reservation.id },
+          data: { status: 'ADMITTED' },
+        });
+        await tx.hospitalResource.update({
+          where: { id: incident.reservation.resourceId },
+          data: { reserved: { decrement: 1 }, occupied: { increment: 1 } },
+        });
+      }
+      const notes: Record<string, string> = {
+        ACCEPTED: 'Crew accepted the assignment',
+        EN_ROUTE: 'Crew is on the way',
+        AT_SCENE: 'Crew arrived at the scene',
+        TO_HOSPITAL: 'Patient is travelling to hospital',
+        ARRIVED: 'Crew arrived at the hospital',
+        COMPLETED:
+          'Hospital admitted the patient; emergency response completed',
+        CANCELLED: 'Citizen cancelled the unassigned request',
+      };
+      await record(tx, incident.id, user.id, status, notes[status]);
+      return tx.emergencyIncident.findUniqueOrThrow({
+        where: { id: incident.id },
+        include: incidentInclude,
+      });
+    });
+    res.json(serializeIncident(row));
+    void publish(row.id).catch(() => {});
+  });
+  router.use(
+    (
+      error: unknown,
+      _req: express.Request,
+      res: express.Response,
+      next: express.NextFunction,
+    ) => {
+      if (error instanceof WorkflowError) {
+        res.status(error.status).json({ message: error.message });
+        return;
+      }
+      next(error);
+    },
+  );
+  return router;
+}
