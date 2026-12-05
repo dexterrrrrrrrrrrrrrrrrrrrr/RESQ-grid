@@ -165,24 +165,25 @@ model Ambulance {
 }
 
 model EmergencyIncident {
-  id          String                   @id @default(uuid())
-  requestKey  String                   @unique
-  patientId   String
-  patient     Patient                  @relation(fields: [patientId], references: [id], onDelete: Restrict)
-  priority    Int                      @default(1)
-  requirement String                   @default("GENERAL")
-  decision    String?
-  description String
-  location    String
-  latitude    Float
-  longitude   Float
-  status      EmergencyStatus          @default(REQUESTED)
-  createdAt   DateTime                 @default(now())
-  updatedAt   DateTime                 @updatedAt
-  assignment  AmbulanceAssignment?
-  reservation HospitalReservation?
-  history     EmergencyStatusHistory[]
-  auditEvents AuditEvent[]
+  id            String                   @id @default(uuid())
+  requestKey    String                   @unique
+  patientId     String
+  patient       Patient                  @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  priority      Int                      @default(1)
+  requirement   String                   @default("GENERAL")
+  decision      String?
+  description   String
+  location      String
+  latitude      Float
+  longitude     Float
+  status        EmergencyStatus          @default(REQUESTED)
+  createdAt     DateTime                 @default(now())
+  updatedAt     DateTime                 @updatedAt
+  assignment    AmbulanceAssignment?
+  reservation   HospitalReservation?
+  history       EmergencyStatusHistory[]
+  auditEvents   AuditEvent[]
+  consultations Consultation[]
 
   @@index([patientId, createdAt])
   @@index([status, createdAt])
@@ -245,4 +246,16 @@ model PlanningRun {
   createdAt DateTime @default(now())
 
   @@index([actorId, createdAt])
+}
+
+model Consultation {
+  id         String            @id @default(uuid())
+  incidentId String
+  incident   EmergencyIncident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  createdBy  String
+  status     String            @default("WAITING")
+  createdAt  DateTime          @default(now())
+  endedAt    DateTime?
+
+  @@index([incidentId, createdAt])
 }
