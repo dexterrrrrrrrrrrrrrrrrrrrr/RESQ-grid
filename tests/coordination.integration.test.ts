@@ -314,11 +314,279 @@ describe.skipIf(process.env.RUN_DB_TESTS !== '1')(
           .status,
       ).toBe(409);
     });
+    const capacityPath = () => `/incidents/${incidentId}/capacity-review`;
+    let capacityReviewId = '',
+      alternativeResourceId = '';
+    const reviewKey = randomUUID();
+    const capacityRequest = () => ({
+      clientKey: reviewKey,
+      requirement: 'GENERAL',
+      reason:
+        'Another critical arrival needs clinician-led capacity coordination.',
+    });
+    it('scopes second-opinion requests, validates input, and preserves idempotent requests', async () => {
+      expect((await request(app).get(capacityPath())).status).toBe(401);
+      expect((await request(app).get('/capacity-reviews')).status).toBe(401);
+      for (const who of ['citizen', 'otherHospital', 'crew'])
+        expect((await get(who, capacityPath())).status).toBe(404);
+      expect((await get('hospital', '/capacity-reviews')).status).toBe(403);
+      expect(
+        (await post('otherCrew', capacityPath(), capacityRequest())).status,
+      ).toBe(403);
+      expect(
+        (await post('otherHospital', capacityPath(), capacityRequest())).status,
+      ).toBe(404);
+      expect(
+        (
+          await post('hospital', capacityPath(), {
+            ...capacityRequest(),
+            reason: 'short',
+          })
+        ).status,
+      ).toBe(400);
+      expect(
+        (
+          await request(app)
+            .post(capacityPath())
+            .set('Cookie', people.hospital.cookie)
+            .send(capacityRequest())
+        ).status,
+      ).toBe(403);
+      const first = await post('hospital', capacityPath(), capacityRequest());
+      expect(first.status).toBe(200);
+      capacityReviewId = first.body.id;
+      expect(
+        (await post('hospital', capacityPath(), capacityRequest())).body.id,
+      ).toBe(capacityReviewId);
+      expect(
+        (
+          await post('hospital', capacityPath(), {
+            ...capacityRequest(),
+            reason: 'Changed request cannot reuse the same key',
+          })
+        ).status,
+      ).toBe(409);
+      expect(
+        (
+          await post('hospital', capacityPath(), {
+            ...capacityRequest(),
+            clientKey: randomUUID(),
+          })
+        ).status,
+      ).toBe(409);
+      expect(await db.capacityReview.count({ where: { incidentId } })).toBe(1);
+      expect((await get('otherCrew', capacityPath())).body.canReview).toBe(
+        false,
+      );
+      expect(
+        (await get('command', '/capacity-reviews')).body.reviews.some(
+          (r: { id: string }) => r.id === capacityReviewId,
+        ),
+      ).toBe(true);
+    });
+    it('offers matching available alternatives and rejects stale or incompatible capacity without releasing the reserved bed', async () => {
+      const alternative = await db.hospital.create({
+        data: {
+          name: 'Capacity QA alternative',
+          address: 'Fixture only',
+          latitude: 0.01,
+          longitude: 0.01,
+          staffUserId: people.otherHospital.id,
+          specialties: ['CARDIAC'],
+        },
+      });
+      const bed = await db.hospitalResource.create({
+        data: { hospitalId: alternative.id, total: 1, available: 1 },
+      });
+      alternativeResourceId = bed.id;
+      expect(
+        (await get('command', capacityPath())).body.alternatives.some(
+          (a: { resourceId: string }) => a.resourceId === bed.id,
+        ),
+      ).toBe(false);
+      const decision = {
+        reviewId: capacityReviewId,
+        version: 1,
+        status: 'SEEK_ALTERNATIVE',
+        opinion:
+          'Discussed with hospital clinician; seek receiving acceptance.',
+        alternativeResourceId: bed.id,
+        coordinated: true,
+      };
+      expect(
+        (await post('command', `${capacityPath()}/decision`, decision)).status,
+      ).toBe(409);
+      await db.hospital.update({
+        where: { id: alternative.id },
+        data: { specialties: ['GENERAL'] },
+      });
+      const options = await get('command', capacityPath());
+      expect(
+        options.body.alternatives.some(
+          (a: { resourceId: string }) => a.resourceId === bed.id,
+        ),
+      ).toBe(true);
+      expect(
+        options.body.alternatives.every(
+          (a: { resourceId: string }) => a.resourceId !== undefined,
+        ),
+      ).toBe(true);
+      await db.hospitalResource.update({
+        where: { id: bed.id },
+        data: { available: 0, occupied: 1 },
+      });
+      expect(
+        (await post('command', `${capacityPath()}/decision`, decision)).status,
+      ).toBe(409);
+      expect(
+        (await get('hospital', capacityPath())).body.reviews[0].status,
+      ).toBe('PENDING');
+      await db.hospitalResource.update({
+        where: { id: bed.id },
+        data: { available: 1, occupied: 0 },
+      });
+    });
+    it('allows one independent versioned opinion without booking the alternative or changing the first patient reservation', async () => {
+      const reservation = await db.hospitalReservation.findUniqueOrThrow({
+        where: { incidentId },
+      });
+      const original = await db.hospitalResource.findUniqueOrThrow({
+        where: { id: reservation.resourceId },
+      });
+      const decision = {
+        reviewId: capacityReviewId,
+        version: 1,
+        status: 'SEEK_ALTERNATIVE',
+        opinion:
+          'Hospital clinician consulted; contact the alternative before movement.',
+        alternativeResourceId,
+        coordinated: true,
+      };
+      expect(
+        (await post('hospital', `${capacityPath()}/decision`, decision)).status,
+      ).toBe(403);
+      expect(
+        (
+          await post('command', `${capacityPath()}/decision`, {
+            ...decision,
+            coordinated: false,
+          })
+        ).status,
+      ).toBe(400);
+      expect(
+        (
+          await post('command', `${capacityPath()}/decision`, {
+            ...decision,
+            version: 2,
+          })
+        ).status,
+      ).toBe(409);
+      const results = await Promise.all([
+        post('command', `${capacityPath()}/decision`, decision),
+        post('command', `${capacityPath()}/decision`, decision),
+      ]);
+      expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+      const reloaded = await get('hospital', capacityPath());
+      expect(reloaded.body.reviews[0]).toMatchObject({
+        status: 'SEEK_ALTERNATIVE',
+        reviewerName: 'Vitals test command',
+        version: 2,
+        alternativeName: 'Capacity QA alternative',
+      });
+      expect(
+        await db.hospitalReservation.findUniqueOrThrow({
+          where: { incidentId },
+        }),
+      ).toEqual(reservation);
+      expect(
+        await db.hospitalResource.findUniqueOrThrow({
+          where: { id: original.id },
+        }),
+      ).toEqual(original);
+      expect(
+        (
+          await db.hospitalResource.findUniqueOrThrow({
+            where: { id: alternativeResourceId },
+          })
+        ).available,
+      ).toBe(1);
+      expect(
+        (await get('command', '/capacity-reviews')).body.reviews.some(
+          (r: { id: string }) => r.id === capacityReviewId,
+        ),
+      ).toBe(false);
+      expect(
+        await db.auditEvent.count({
+          where: {
+            incidentId,
+            action: { startsWith: 'Independent capacity review:' },
+          },
+        }),
+      ).toBe(1);
+      // Same human account cannot request and then review after a role change.
+      await db.user.update({
+        where: { id: people.hospital.id },
+        data: { role: 'COMMAND' },
+      });
+      const key = randomUUID();
+      await db.capacityReview.create({
+        data: {
+          incidentId,
+          clientKey: key,
+          requirement: 'GENERAL',
+          reason: 'Self review protection fixture',
+          requestedBy: people.hospital.id,
+          requesterName: 'Requester',
+        },
+      });
+      const own = await db.capacityReview.findUniqueOrThrow({
+        where: { clientKey: key },
+      });
+      expect(
+        (
+          await post('hospital', `${capacityPath()}/decision`, {
+            ...decision,
+            reviewId: own.id,
+          })
+        ).status,
+      ).toBe(403);
+      await db.user.update({
+        where: { id: people.hospital.id },
+        data: { role: 'HOSPITAL' },
+      });
+    });
     it('makes readiness read-only and removes alerts when a response closes', async () => {
       await db.emergencyIncident.update({
         where: { id: incidentId },
         data: { status: 'CANCELLED' },
       });
+      expect((await get('hospital', capacityPath())).body.canRequest).toBe(
+        false,
+      );
+      expect((await get('command', capacityPath())).body.canReview).toBe(false);
+      expect(
+        (
+          await post('hospital', capacityPath(), {
+            ...capacityRequest(),
+            clientKey: randomUUID(),
+          })
+        ).status,
+      ).toBe(409);
+      const pendingReview = await db.capacityReview.findFirstOrThrow({
+        where: { incidentId, status: 'PENDING' },
+      });
+      expect(
+        (
+          await post('command', `${capacityPath()}/decision`, {
+            reviewId: pendingReview.id,
+            version: 1,
+            status: 'KEEP_RESERVATION',
+            opinion: 'Closed responses cannot receive a new decision.',
+            alternativeResourceId: null,
+            coordinated: true,
+          })
+        ).status,
+      ).toBe(409);
       const result = await get('hospital', readinessPath());
       expect(result.body.canEdit).toBe(false);
       expect(result.body.ready).toBe(false);
@@ -346,8 +614,7 @@ describe.skipIf(process.env.RUN_DB_TESTS !== '1')(
       await db.ambulance.deleteMany({
         where: { id: { in: [ambulanceId, replacementId].filter(Boolean) } },
       });
-      if (hospitalId)
-        await db.hospital.deleteMany({ where: { id: hospitalId } });
+      await db.hospital.deleteMany({ where: { staffUserId: { in: ids } } });
       await db.patient.deleteMany({ where: { userId: { in: ids } } });
       await db.user.deleteMany({ where: { id: { in: ids } } });
       await db.$disconnect();
