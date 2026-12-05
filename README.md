@@ -74,6 +74,10 @@ AI drafting runs on this Mac using free Ollama + NVIDIA Nemotron. Install [Ollam
 
 The model extracts quoted facts and a reported landmark. Server checks reject details absent from the transcript. It cannot diagnose, choose urgency, set coordinates or dispatch a crew. Users must check for omitted details too. There are no model tool calls or autonomous clinical agents. See [voice and sync verification](docs/VOICE_SOS_AND_SYNC.md) for actual checks and remaining physical-device checks.
 
+## Confirmed team messages
+
+Open a request → Response messages. A recipient can choose **Confirm I've read** on another person's message. The sender and currently authorized participants see the confirming person's name, role and time. Reading a page never generates a confirmation automatically; confirmation records receipt, not completion of an action. Repeated confirmations keep the original timestamp and create no duplicates. Closed requests preserve confirmation history and reject new confirmations. This uses the existing free database and live updates, with no messaging subscription. See [verification and limits](docs/CONFIRMED_TEAM_MESSAGES.md).
+
 ## Understand a lab report
 
 Citizen → Health records accepts English PDF, PNG/JPEG and UTF-8 text lab reports (5 MB, up to 5 pages). PDF.js and locally served Tesseract read files in the browser; users review the extracted text before consenting to local Nemotron extraction. Each finding includes its exact source quote, a plain-language test description, a clinician question and a MedlinePlus link. Comparisons use only clear two-sided ranges printed in the report; ambiguous entries require manual review. This does not diagnose conditions or recommend medicines.
