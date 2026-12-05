@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { z } from 'zod';
 import { useLocation } from 'react-router';
 import {
@@ -9,6 +9,7 @@ import {
 import { api, HttpError } from '../lib/api';
 import { Button } from './ui/button';
 import { Brand } from './Brand';
+const ResponseMap = lazy(() => import('./ResponseMap'));
 type LinkInfo = z.infer<typeof TrackingLinkSchema>;
 export function TrustedTracking({
   incidentId,
@@ -17,6 +18,7 @@ export function TrustedTracking({
   incidentId: string;
   closed: boolean;
 }) {
+  const [shareLocation, setShareLocation] = useState(true);
   const [links, setLinks] = useState<LinkInfo[]>([]),
     [hours, setHours] = useState(1),
     [busy, setBusy] = useState(false),
@@ -47,7 +49,7 @@ export function TrustedTracking({
         .parse(
           await api(`/incidents/${incidentId}/tracking-links`, {
             method: 'POST',
-            body: JSON.stringify({ hours }),
+            body: JSON.stringify({ hours, shareLocation }),
           }),
         );
       setLinks((previous) => [TrackingLinkSchema.parse(result), ...previous]);
@@ -82,9 +84,10 @@ export function TrustedTracking({
       <h3>Keep someone you trust informed</h3>
       <p>
         A private link shows response status, status times and the receiving
-        hospital. It excludes your name, SOS details, messages, clinical records
-        and precise locations. Anyone holding the link can open or forward it.
-        Share it only with someone you trust.
+        hospital. You can also share your SOS map point and the assigned
+        ambulance's fresh GPS position. It excludes your name, SOS details,
+        messages and clinical records. Anyone holding the link can open or
+        forward it. Share it only with someone you trust.
       </p>
       {!closed && (
         <div className="care-controls">
@@ -99,6 +102,16 @@ export function TrustedTracking({
               <option value={6}>6 hours</option>
               <option value={24}>24 hours</option>
             </select>
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={shareLocation}
+              disabled={busy}
+              onChange={(e) => setShareLocation(e.target.checked)}
+            />
+            Share my SOS location and assigned ambulance location with this
+            contact
           </label>
           <Button type="button" disabled={busy} onClick={() => void create()}>
             Create private tracking link
@@ -138,6 +151,7 @@ export function TrustedTracking({
         <ul>
           {links.map((link) => (
             <li key={link.id}>
+              {link.shareLocation ? 'Location and status' : 'Status only'} ·
               Link created {new Date(link.createdAt).toLocaleTimeString()} ·
               expires {new Date(link.expiresAt).toLocaleString()}{' '}
               <Button
@@ -234,7 +248,17 @@ export function SharedTracking() {
         setData(null);
         setError('This tracking link has expired.');
         unavailable = true;
-      } else void load();
+      } else {
+        setData((previous) =>
+          previous?.ambulanceLocation &&
+          Date.now() -
+            new Date(previous.ambulanceLocation.updatedAt).getTime() >
+            120000
+            ? { ...previous, ambulanceLocation: null }
+            : previous,
+        );
+        void load();
+      }
     }, 15000);
     // Server is authoritative; this local bound also removes stale data during an outage.
     function dataExpired() {
@@ -277,6 +301,70 @@ export function SharedTracking() {
                 Refreshes every 15 seconds.
               </p>
               <p>Link expires: {new Date(data.expiresAt).toLocaleString()}</p>
+              {data.location ? (
+                <section aria-label="Shared response locations">
+                  <h3>Shared locations</h3>
+                  <p>
+                    SOS location: {data.location.latitude.toFixed(5)},{' '}
+                    {data.location.longitude.toFixed(5)}. This is the point sent
+                    with the SOS, not continuous phone tracking.
+                  </p>
+                  <a
+                    href={`https://www.openstreetmap.org/?mlat=${data.location.latitude}&mlon=${data.location.longitude}#map=16/${data.location.latitude}/${data.location.longitude}`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Open SOS location in OpenStreetMap
+                  </a>
+                  <Suspense fallback={<p>Loading map…</p>}>
+                    <ResponseMap
+                      points={[
+                        {
+                          id: 'sos',
+                          title: 'SOS location',
+                          tone: 'request',
+                          ...data.location,
+                        },
+                        ...(data.ambulanceLocation
+                          ? [
+                              {
+                                id: 'ambulance',
+                                title: 'Assigned ambulance',
+                                tone: 'crew' as const,
+                                ...data.ambulanceLocation,
+                                accuracy:
+                                  data.ambulanceLocation.accuracy ?? undefined,
+                              },
+                            ]
+                          : []),
+                      ]}
+                    />
+                  </Suspense>
+                  {data.ambulanceLocation ? (
+                    <p>
+                      Ambulance GPS updated:{' '}
+                      {new Date(
+                        data.ambulanceLocation.updatedAt,
+                      ).toLocaleString()}
+                      {data.ambulanceLocation.accuracy !== null
+                        ? ` · accuracy ±${Math.round(data.ambulanceLocation.accuracy)} m`
+                        : ''}
+                      .
+                    </p>
+                  ) : (
+                    <p>
+                      Fresh assigned ambulance location is not available. The
+                      crew must enable GPS sharing; fixes older than two minutes
+                      are hidden.
+                    </p>
+                  )}
+                </section>
+              ) : (
+                <p>
+                  Location was not included in this link. Ask the sender to
+                  create a new link with location sharing enabled.
+                </p>
+              )}
               <ol className="sos-timeline">
                 {data.timeline.map((event, i) => (
                   <li key={`${event.at}-${i}`}>
