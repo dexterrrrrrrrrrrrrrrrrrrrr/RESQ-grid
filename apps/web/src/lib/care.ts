@@ -23,6 +23,8 @@ interface RefreshJob {
 }
 export function useCare() {
   const { user, setUser } = useSession();
+  const currentUser = useRef(user);
+  currentUser.current = user;
   const role = user?.role,
     userId = user?.id;
   const owner = `${userId}:${role}`;
@@ -68,9 +70,10 @@ export function useCare() {
               network = NetworkSchema.parse(resources);
             setSnapshot({ owner, incidents, network, syncedAt: Date.now() });
             setError('');
-            if (user) {
+            const snapshotUser = currentUser.current;
+            if (snapshotUser?.id === userId && snapshotUser.role === role) {
               try {
-                await saveSnapshot(user, incidents, network);
+                await saveSnapshot(snapshotUser, incidents, network);
                 if (!job.controller.signal.aborted) setStorageWarning('');
               } catch {
                 if (!job.controller.signal.aborted)
@@ -117,7 +120,7 @@ export function useCare() {
         }
       });
     return job.promise;
-  }, [role, setUser, userId, user, owner]);
+  }, [role, setUser, userId, owner]);
   useEffect(() => {
     if (!userId) return;
     setLoading(true);
