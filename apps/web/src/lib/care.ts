@@ -80,8 +80,14 @@ export function useCare() {
     });
     socket.on('disconnect', () => setLive(false));
     socket.on('connect_error', () => setLive(false));
-    socket.on('network:changed', () => void refresh());
-    socket.on('incident:changed', () => {
+    socket.on('network:changed', () => {
+      window.dispatchEvent(new Event('resq-network-update'));
+      void refresh();
+    });
+    socket.on('incident:changed', (event: { id: string }) => {
+      window.dispatchEvent(
+        new CustomEvent('resq-incident-update', { detail: event.id }),
+      );
       void refresh();
     });
     const timer = setInterval(() => void refresh(), 15000);

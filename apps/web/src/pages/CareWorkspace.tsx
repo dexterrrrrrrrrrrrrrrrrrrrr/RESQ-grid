@@ -1,3 +1,5 @@
+import { IncidentMessages } from '../components/IncidentMessages';
+import { AssignmentReadiness } from '../components/AssignmentReadiness';
 import { VoiceSos } from '../components/VoiceSos';
 import { ResponseAttention } from '../components/ResponseAttention';
 import { filterRequests, type RequestFilter } from '../lib/response-review';
@@ -467,6 +469,11 @@ export function CareWorkspace({ section = 'overview' }: { section?: string }) {
                   detail.ambulance && (
                     <ConsultationPanel key={detail.id} incidentId={detail.id} />
                   )}
+                <IncidentMessages
+                  key={`${detail.id}:${user.id}`}
+                  incidentId={detail.id}
+                  closed={terminal(detail.status)}
+                />
                 <div className="response-timeline">
                   <h3>Response timeline</h3>
                   <ol>
@@ -567,15 +574,12 @@ function ResponseActions({
   return (
     <div className="response-actions">
       {role === 'COMMAND' && incident.status === 'REQUESTED' && (
-        <>
-          <Button disabled={busy} onClick={() => onAction('assign')}>
-            {busy ? 'Assigning…' : 'Assign nearest team'}
-          </Button>
-          <p>
-            Matches a crew with fresh GPS and a compatible hospital within 50 km
-            using straight-line distance.
-          </p>
-        </>
+        <AssignmentReadiness
+          key={incident.id}
+          incidentId={incident.id}
+          busy={busy}
+          onAssign={() => onAction('assign')}
+        />
       )}
       {role === 'AMBULANCE' && next && next !== 'COMPLETED' && (
         <>

@@ -32,6 +32,7 @@ model User {
   role          Role                     @default(CITIZEN)
   createdAt     DateTime                 @default(now())
   updatedAt     DateTime                 @updatedAt
+  medicalReports MedicalReport[]
   sessions      Session[]
   accounts      Account[]
   patient       Patient?
@@ -186,6 +187,7 @@ model EmergencyIncident {
   reservation   HospitalReservation?
   history       EmergencyStatusHistory[]
   auditEvents   AuditEvent[]
+  messages      IncidentMessage[]
   consultations Consultation[]
   receipts      MutationReceipt[]
   care          CareRecord?
@@ -319,4 +321,30 @@ model HandoverToken {
   usedBy String?
   revokedAt DateTime?
   @@index([incidentId])
+}
+
+model IncidentMessage {
+  id String @id @default(uuid())
+  incidentId String
+  incident EmergencyIncident @relation(fields:[incidentId], references:[id], onDelete:Cascade)
+  senderId String
+  senderName String
+  senderRole Role
+  clientKey String
+  body String
+  createdAt DateTime @default(now())
+  @@unique([incidentId,senderId,clientKey])
+  @@index([incidentId,createdAt,id])
+}
+
+model MedicalReport {
+  id String @id @default(uuid())
+  ownerId String
+  owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  title String
+  text String
+  analysis Json
+  createdAt DateTime @default(now())
+
+  @@index([ownerId, createdAt])
 }

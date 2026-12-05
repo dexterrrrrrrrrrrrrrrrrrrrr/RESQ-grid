@@ -95,6 +95,9 @@ try {
     launch(process.execPath, ['scripts/database.mjs']);
     await waitForDatabase();
   }
+  const assets = launch(process.execPath, ['scripts/report-assets.mjs'], false);
+  if ((await new Promise((resolve) => assets.on('exit', resolve))) !== 0)
+    throw new Error('Report reader assets could not be prepared.');
   const migration = launch('npm', ['run', 'db:migrate'], false);
   const migrationCode = await new Promise((resolve) =>
     migration.on('exit', resolve),
@@ -119,7 +122,7 @@ try {
     '@resq/web',
   ]);
   console.log(
-    'Starting RESQ Grid at http://localhost:5173. Ctrl+C stops all services.',
+    `Starting RESQ Grid at ${process.env.RESQ_LAN_IP ? process.env.WEB_ORIGIN : 'http://localhost:5173'}. Ctrl+C stops all services.`,
   );
 } catch (error) {
   console.error(error.message);

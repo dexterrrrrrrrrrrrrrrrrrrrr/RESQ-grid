@@ -1,9 +1,12 @@
+import { createReportsRouter } from './reports.js';
+import { createMessagesRouter } from './messages.js';
 import { createSosAssistantRouter } from './sos-assistant.js';
 import express from 'express';
 import { createLiveRouter } from './live.js';
 import { fromNodeHeaders } from 'better-auth/node';
 import { z } from 'zod';
 import {
+  AssignmentReadinessSchema,
   CreateIncidentSchema,
   EmergencyStatusSchema,
   IncidentSchema,
@@ -139,6 +142,98 @@ export async function record(
   });
   await tx.auditEvent.create({ data: { incidentId, actorId, action: note } });
 }
+async function assignmentOptions(
+  tx: Prisma.TransactionClient,
+  incident: { latitude: number; longitude: number; requirement: string },
+  includeSynthetic: boolean,
+) {
+  const ambulances = await tx.ambulance.findMany({
+    where: {
+      crewId: { not: null },
+      crew: { role: 'AMBULANCE' },
+      ...(includeSynthetic ? {} : { synthetic: false }),
+    },
+  });
+  const resources = await tx.hospitalResource.findMany({
+    where: {
+      type: 'GENERAL_BED',
+      hospital: {
+        staff: { role: 'HOSPITAL' },
+        ...(includeSynthetic ? {} : { synthetic: false }),
+      },
+    },
+    include: { hospital: true },
+  });
+  const available = ambulances.filter((a) => a.status === 'AVAILABLE');
+  const fresh = available.filter(
+    (a) =>
+      includeSynthetic ||
+      (a.sharing &&
+        a.locationAt &&
+        a.locationAt.getTime() >= Date.now() - 120000),
+  );
+  const crews = fresh
+    .filter((a) => distance(incident, a) <= 50)
+    .sort(
+      (a, b) =>
+        distance(incident, a) - distance(incident, b) ||
+        a.id.localeCompare(b.id),
+    );
+  const compatible = resources.filter(
+    (r) =>
+      distance(incident, r.hospital) <= 50 &&
+      (incident.requirement === 'GENERAL' ||
+        r.hospital.specialties.includes(incident.requirement)),
+  );
+  const beds = compatible
+    .filter((r) => r.available > 0)
+    .sort(
+      (a, b) =>
+        distance(incident, a.hospital) - distance(incident, b.hospital) ||
+        a.id.localeCompare(b.id),
+    );
+  const blockers: string[] = [];
+  if (!ambulances.length)
+    blockers.push(
+      'Register a real vehicle using an ambulance crew account. Sample vehicles are excluded from live dispatch.',
+    );
+  else if (!available.length)
+    blockers.push(
+      'No crewed ambulance is available. The crew must set its vehicle to Available when ready.',
+    );
+  else if (!fresh.length)
+    blockers.push(
+      'Ask an available crew to share live location and keep its portal open. A GPS fix from the last 2 minutes is required.',
+    );
+  else if (!crews.length)
+    blockers.push(
+      'No available crew with fresh GPS is within 50 km of this request.',
+    );
+  if (!resources.length)
+    blockers.push(
+      'Register a real hospital using a hospital-team account. Sample hospitals are excluded from live dispatch.',
+    );
+  else if (!compatible.length)
+    blockers.push(
+      `No registered hospital within 50 km supports this request’s ${incident.requirement.toLowerCase()} requirement.`,
+    );
+  else if (!beds.length)
+    blockers.push(
+      'No compatible hospital within 50 km has an available general bed. The hospital team must enter its actual bed capacity in Patient care.',
+    );
+  return {
+    ambulance: crews[0],
+    resource: beds[0],
+    readiness: AssignmentReadinessSchema.parse({
+      ready: crews.length > 0 && beds.length > 0,
+      checkedAt: new Date().toISOString(),
+      radiusKm: 50,
+      eligibleCrewCount: crews.length,
+      eligibleBedCount: beds.reduce((sum, r) => sum + r.available, 0),
+      blockers,
+    }),
+  };
+}
 export function createEmergencyRouter(
   db: Database,
   auth: Auth,
@@ -151,6 +246,7 @@ export function createEmergencyRouter(
     [
       '/incidents',
       '/sos',
+      '/reports',
       '/network',
       '/maps',
       '/dispatch',
@@ -187,7 +283,7 @@ export function createEmergencyRouter(
   router.use((req, res, next) => {
     if (
       req.method === 'POST' &&
-      /^\/(network\/(vehicle|hospital)|telemetry(\/stop)?|hospital\/(resources\/[^/]+\/capacity|patients\/[^/]+\/discharge))$/.test(
+      /^\/(network\/(vehicle|hospital)|telemetry(\/stop)?|hospital\/(doctors|resources\/[^/]+\/capacity|patients\/[^/]+\/discharge))$/.test(
         req.path,
       )
     ) {
@@ -199,6 +295,8 @@ export function createEmergencyRouter(
     next();
   });
   router.use(createSosAssistantRouter());
+  router.use(createReportsRouter(db));
+  router.use(createMessagesRouter(db, publish));
   router.get('/incidents', async (_req, res) => {
     const user: PublicUser = res.locals.user;
     const where: Prisma.EmergencyIncidentWhereInput =
@@ -356,6 +454,28 @@ export function createEmergencyRouter(
     res.status(201).json(serializeIncident(result));
     void publish(result.id).catch(() => {});
   });
+  router.get('/incidents/:id/assignment-readiness', async (req, res) => {
+    if (res.locals.user.role !== 'COMMAND')
+      throw new WorkflowError(
+        403,
+        'Only the command center can check dispatch readiness.',
+      );
+    const incident = await db.emergencyIncident.findUnique({
+      where: { id: req.params.id },
+    });
+    if (!incident) throw new WorkflowError(404, 'Request not found.');
+    if (incident.status !== 'REQUESTED')
+      throw new WorkflowError(
+        409,
+        'This request is already assigned or closed.',
+      );
+    const { readiness } = await assignmentOptions(
+      db,
+      incident,
+      includeSynthetic,
+    );
+    res.json(readiness);
+  });
   router.post('/incidents/:id/assign', async (req, res) => {
     const user: PublicUser = res.locals.user;
     if (user.role !== 'COMMAND')
@@ -374,56 +494,13 @@ export function createEmergencyRouter(
           409,
           'This request is already assigned or closed.',
         );
-      const ambulances = await tx.ambulance.findMany({
-        where: {
-          status: 'AVAILABLE',
-          crewId: { not: null },
-          crew: { role: 'AMBULANCE' },
-          ...(includeSynthetic
-            ? {}
-            : {
-                synthetic: false,
-                sharing: true,
-                locationAt: { gte: new Date(Date.now() - 120000) },
-              }),
-        },
-      });
-      const resources = await tx.hospitalResource.findMany({
-        where: {
-          available: { gt: 0 },
-          type: 'GENERAL_BED',
-          hospital: {
-            staff: { role: 'HOSPITAL' },
-            ...(includeSynthetic ? {} : { synthetic: false }),
-          },
-        },
-        include: { hospital: true },
-      });
-      // Baseline distance matching; live operation requires fresh crew GPS.
-      const ambulance = ambulances
-        .filter((a) => distance(incident, a) <= 50)
-        .sort(
-          (a, b) =>
-            distance(incident, a) - distance(incident, b) ||
-            a.id.localeCompare(b.id),
-        )[0];
-      const resource = resources
-        .filter(
-          (r) =>
-            distance(incident, r.hospital) <= 50 &&
-            (incident.requirement === 'GENERAL' ||
-              r.hospital.specialties.includes(incident.requirement)),
-        )
-        .sort(
-          (a, b) =>
-            distance(incident, a.hospital) - distance(incident, b.hospital) ||
-            a.id.localeCompare(b.id),
-        )[0];
+      const { ambulance, resource, readiness } = await assignmentOptions(
+        tx,
+        incident,
+        includeSynthetic,
+      );
       if (!ambulance || !resource)
-        throw new WorkflowError(
-          409,
-          'No available crewed ambulance or hospital bed. Keep the request open and try again when resources are available.',
-        );
+        throw new WorkflowError(409, readiness.blockers.join(' '));
       const a = await tx.ambulance.updateMany({
         where: { id: ambulance.id, status: 'AVAILABLE' },
         data: { status: 'ASSIGNED' },

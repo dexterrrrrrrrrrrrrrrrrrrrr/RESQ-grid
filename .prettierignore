@@ -6,3 +6,5 @@ package-lock.json
 *.py
 *.sql
 apps/api/src/generated
+
+apps/web/public/report-reader/
