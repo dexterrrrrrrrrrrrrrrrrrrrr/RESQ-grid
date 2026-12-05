@@ -28,6 +28,7 @@ const env = config.data;
 const prisma = createDatabase();
 const auth = createAuth(prisma, env.BETTER_AUTH_SECRET, env.WEB_ORIGIN);
 const updates = {
+  publishNetwork: async () => {},
   publish: async (_id: string) => {
     void _id;
   },
@@ -50,13 +51,20 @@ const app = createApp(
   },
   env.WEB_ORIGIN,
   auth,
-  createEmergencyRouter(prisma, auth, (id) => updates.publish(id)),
+  createEmergencyRouter(
+    prisma,
+    auth,
+    (id) => updates.publish(id),
+    false,
+    () => updates.publishNetwork(),
+  ),
 );
 const server = app.listen(env.API_PORT, '127.0.0.1', () =>
   console.log(`API listening on http://localhost:${env.API_PORT}`),
 );
 const realtime = attachRealtime(server, auth, prisma, env.WEB_ORIGIN);
 updates.publish = realtime.publish;
+updates.publishNetwork = realtime.publishNetwork;
 server.on('error', () => {
   console.error('API could not bind its localhost port.');
   process.exit(1);
