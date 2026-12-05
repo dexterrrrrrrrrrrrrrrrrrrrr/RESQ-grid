@@ -1,3 +1,4 @@
+import { submitDurable } from '../lib/offline';
 import { ConsultationPanel } from '../components/ConsultationPanel';
 import { LocationPicker } from '../components/LocationPicker';
 import { MapPanel } from '../components/MapPanel';
@@ -81,12 +82,27 @@ export function CareWorkspace({ section = 'overview' }: { section?: string }) {
     setNotice('');
     setActionError('');
     try {
-      const updated = IncidentSchema.parse(
-        await api(`/incidents/${incident.id}/${path}`, {
-          method: 'POST',
-          body: JSON.stringify(status ? { status } : {}),
-        }),
-      );
+      const response =
+        path === 'status'
+          ? await submitDurable(user!, `/incidents/${incident.id}/status`, {
+              status,
+              expectedStatus: incident.status,
+              mutationKey: crypto.randomUUID(),
+            })
+          : {
+              queued: false,
+              data: await api(`/incidents/${incident.id}/${path}`, {
+                method: 'POST',
+                body: '{}',
+              }),
+            };
+      if (response.queued) {
+        setNotice(
+          'Update saved on this device. It has not reached the response team yet.',
+        );
+        return;
+      }
+      const updated = IncidentSchema.parse(response.data);
       setSelected(updated.id);
       await refresh();
       setNotice(
@@ -360,6 +376,12 @@ export function CareWorkspace({ section = 'overview' }: { section?: string }) {
       )}
       {create && (
         <RequestDialog
+          onQueued={() => {
+            setCreate(false);
+            setNotice(
+              'SOS saved on this device, awaiting delivery. No response team has received it yet.',
+            );
+          }}
           onClose={() => setCreate(false)}
           onCreated={async (incident) => {
             setCreate(false);
@@ -577,10 +599,13 @@ function NetworkView({
 function RequestDialog({
   onClose,
   onCreated,
+  onQueued,
 }: {
+  onQueued: () => void;
   onClose: () => void;
   onCreated: (incident: Incident) => Promise<void>;
 }) {
+  const { user } = useSession();
   const dialog = useRef<HTMLDialogElement>(null);
   const requestKey = useRef(crypto.randomUUID());
   const [location, setLocation] = useState<LocationPoint | null>(null);
@@ -606,12 +631,12 @@ function RequestDialog({
     }
     setBusy(true);
     try {
-      const incident = IncidentSchema.parse(
-        await api('/incidents', {
-          method: 'POST',
-          body: JSON.stringify(parsed.data),
-        }),
-      );
+      const result = await submitDurable(user!, '/incidents', parsed.data);
+      if (result.queued) {
+        onQueued();
+        return;
+      }
+      const incident = IncidentSchema.parse(result.data);
       await onCreated(incident);
     } catch (e) {
       setError((e as Error).message);
