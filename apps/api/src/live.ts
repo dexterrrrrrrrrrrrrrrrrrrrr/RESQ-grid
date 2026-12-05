@@ -1,3 +1,4 @@
+import { createConsultationRouter } from './consultations.js';
 import { createPlanningRouter } from './planning.js';
 import express from 'express';
 import { z } from 'zod';
@@ -449,6 +450,7 @@ export function createLiveRouter(
     if (!parsed.success) throw new WorkflowError(400, 'Invalid coordinates.');
     res.json(parsed.data);
   });
+  router.use(createConsultationRouter(db, publish));
   router.use(createPlanningRouter(db, includeSynthetic));
   return router;
 }
