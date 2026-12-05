@@ -477,7 +477,7 @@ export function CareWorkspace({ section = 'overview' }: { section?: string }) {
                 <IncidentRoute incident={detail} />
                 {user.role === 'COMMAND' && detail.status === 'REQUESTED' && (
                   <RequirementEditor
-                    key={detail.id}
+                    key={`requirement:${detail.id}`}
                     incident={detail}
                     refresh={refresh}
                   />
@@ -485,7 +485,10 @@ export function CareWorkspace({ section = 'overview' }: { section?: string }) {
                 {user.role === 'AMBULANCE' &&
                   detail.ambulance &&
                   !terminal(detail.status) && (
-                    <CrewHandover key={detail.id} incident={detail} />
+                    <CrewHandover
+                      key={`handover:${detail.id}`}
+                      incident={detail}
+                    />
                   )}
                 {detail.decision && (
                   <p className="dispatch-explanation">{detail.decision}</p>
@@ -499,7 +502,10 @@ export function CareWorkspace({ section = 'overview' }: { section?: string }) {
                 {['AMBULANCE', 'HOSPITAL'].includes(user.role) &&
                   !terminal(detail.status) &&
                   detail.ambulance && (
-                    <ConsultationPanel key={detail.id} incidentId={detail.id} />
+                    <ConsultationPanel
+                      key={`consultation:${detail.id}`}
+                      incidentId={detail.id}
+                    />
                   )}
                 <IncidentMessages
                   key={`${detail.id}:${user.id}`}
