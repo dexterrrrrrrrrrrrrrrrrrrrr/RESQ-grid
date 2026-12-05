@@ -280,8 +280,13 @@ export function CrewHandover({ incident }: { incident: Incident }) {
   return (
     <section>
       <h3>Patient handover</h3>
-      {['TO_HOSPITAL', 'ARRIVED'].includes(incident.status) && (
+      {['TO_HOSPITAL', 'ARRIVED'].includes(incident.status) ? (
         <IssueHandover incidentId={incident.id} />
+      ) : (
+        <p>
+          QR handover unlocks here after the hospital confirms and you start
+          transport.
+        </p>
       )}
       {message && <p role="status">{message}</p>}
       {loaded && (
