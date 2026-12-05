@@ -333,6 +333,7 @@ model IncidentMessage {
   clientKey String
   body String
   createdAt DateTime @default(now())
+  acknowledgements MessageAcknowledgement[]
   @@unique([incidentId,senderId,clientKey])
   @@index([incidentId,createdAt,id])
 }
@@ -347,4 +348,16 @@ model MedicalReport {
   createdAt DateTime @default(now())
 
   @@index([ownerId, createdAt])
+}
+
+model MessageAcknowledgement {
+  id String @id @default(uuid())
+  messageId String
+  message IncidentMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  userId String
+  name String
+  role Role
+  createdAt DateTime @default(now())
+
+  @@unique([messageId, userId])
 }
