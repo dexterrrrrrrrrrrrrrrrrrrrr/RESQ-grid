@@ -1,3 +1,4 @@
+import { ReportsWorkspace } from './ReportsWorkspace';
 import {
   CrewLocationProvider,
   CrewLocationStatus,
@@ -187,7 +188,6 @@ function PortalContents() {
             >
               <item.icon size={19} />
               <span>{item.label}</span>
-              {item.path === 'records' && <small>Soon</small>}
             </NavLink>
           ))}
         </nav>
@@ -292,6 +292,7 @@ export function ModulePage() {
     location.pathname.endsWith(`/${m.path}`),
   );
   if (!module) return <NotFound />;
+  if (module.path === 'records') return <ReportsWorkspace />;
   if (module.path === 'care' || module.path === 'resources')
     return <HospitalWorkspace />;
   if (module.path === 'consultations') return <ConsultationWorkspace />;
