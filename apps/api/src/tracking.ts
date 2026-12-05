@@ -12,6 +12,7 @@ import { WorkflowError } from './emergencies.js';
 const hash = (token: string) =>
   createHash('sha256').update(token).digest('hex');
 const metadata = {
+  shareLocation: true,
   id: true,
   createdAt: true,
   expiresAt: true,
@@ -19,6 +20,7 @@ const metadata = {
 } as const;
 const serialize = (row: {
   id: string;
+  shareLocation: boolean;
   createdAt: Date;
   expiresAt: Date;
   revokedAt: Date | null;
@@ -92,6 +94,7 @@ export function createTrackingRouter(db: ReturnType<typeof createDatabase>) {
       return tx.trackingLink.create({
         data: {
           incidentId: incident.id,
+          shareLocation: input.data.shareLocation,
           tokenHash: hash(token),
           expiresAt: new Date(Date.now() + input.data.hours * 3600000),
         },
@@ -161,10 +164,27 @@ export function createTrackingRouter(db: ReturnType<typeof createDatabase>) {
       },
       select: {
         expiresAt: true,
+        shareLocation: true,
         incident: {
           select: {
             status: true,
             updatedAt: true,
+            latitude: true,
+            longitude: true,
+            assignment: {
+              select: {
+                releasedAt: true,
+                ambulance: {
+                  select: {
+                    latitude: true,
+                    longitude: true,
+                    locationAt: true,
+                    sharing: true,
+                    accuracy: true,
+                  },
+                },
+              },
+            },
             reservation: {
               select: {
                 resource: { select: { hospital: { select: { name: true } } } },
@@ -184,8 +204,28 @@ export function createTrackingRouter(db: ReturnType<typeof createDatabase>) {
         'Tracking link is unavailable, expired or revoked.',
       );
     const incident = link.incident;
+    const crew = incident.assignment?.ambulance;
+    const freshCrew =
+      link.shareLocation &&
+      !['COMPLETED', 'CANCELLED', 'ADMITTED'].includes(incident.status) &&
+      incident.assignment?.releasedAt === null &&
+      crew?.sharing &&
+      crew.locationAt &&
+      crew.locationAt.getTime() <= Date.now() &&
+      Date.now() - crew.locationAt.getTime() <= 120000;
     res.json(
       SharedTrackingSchema.parse({
+        location: link.shareLocation
+          ? { latitude: incident.latitude, longitude: incident.longitude }
+          : null,
+        ambulanceLocation: freshCrew
+          ? {
+              latitude: crew.latitude,
+              longitude: crew.longitude,
+              updatedAt: crew.locationAt!.toISOString(),
+              accuracy: crew.accuracy,
+            }
+          : null,
         status: incident.status,
         updatedAt: incident.updatedAt.toISOString(),
         checkedAt: new Date().toISOString(),
