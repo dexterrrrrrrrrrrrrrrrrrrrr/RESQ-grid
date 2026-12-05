@@ -323,3 +323,13 @@ export const SosAssistResultSchema = z.object({
   model: z.string(),
   source: z.literal('LOCAL_MODEL'),
 });
+
+export const AssignmentReadinessSchema = z.object({
+  ready: z.boolean(),
+  checkedAt: z.string().datetime(),
+  radiusKm: z.literal(50),
+  eligibleCrewCount: z.number().int().min(0),
+  eligibleBedCount: z.number().int().min(0),
+  blockers: z.array(z.string()),
+});
+export type AssignmentReadiness = z.infer<typeof AssignmentReadinessSchema>;
