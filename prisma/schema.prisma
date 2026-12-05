@@ -194,6 +194,7 @@ model EmergencyIncident {
   consultations Consultation[]
   receipts      MutationReceipt[]
   vitalReadings VitalReading[]
+  capacityReviews CapacityReview[]
   readiness HospitalReadiness?
   escalationAcknowledgements EscalationAcknowledgement[]
   care          CareRecord?
@@ -421,4 +422,26 @@ model EscalationAcknowledgement {
  actorName String
  acknowledgedAt DateTime @default(now())
  @@unique([incidentId,kind])
+}
+
+model CapacityReview {
+  id String @id @default(uuid())
+  incidentId String
+  incident EmergencyIncident @relation(fields: [incidentId], references: [id], onDelete: Cascade)
+  clientKey String @unique
+  requirement String
+  reason String
+  requestedBy String
+  requesterName String
+  createdAt DateTime @default(now())
+  status String @default("PENDING")
+  reviewedBy String?
+  reviewerName String?
+  reviewedAt DateTime?
+  opinion String?
+  alternativeResourceId String?
+  alternativeName String?
+  version Int @default(1)
+  @@index([incidentId, createdAt])
+  @@index([status, createdAt])
 }
