@@ -152,6 +152,7 @@ export function createEmergencyRouter(
       '/maps',
       '/dispatch',
       '/planning',
+      '/coverage',
       '/team',
       '/hospital',
       '/telemetry',
