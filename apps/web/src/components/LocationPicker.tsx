@@ -8,10 +8,35 @@ import { MapPanel } from './MapPanel';
 export function LocationPicker({
   value,
   onChange,
+  prepareSearch,
 }: {
   value: LocationPoint | null;
-  onChange: (p: LocationPoint) => void;
+  onChange: (p: LocationPoint | null) => void;
+  prepareSearch?: () => Promise<unknown>;
 }) {
+  const [nameDraft, setNameDraft] = useState('');
+  const [latitudeDraft, setLatitudeDraft] = useState('');
+  const [longitudeDraft, setLongitudeDraft] = useState('');
+  function coordinates(latitude: string, longitude: string) {
+    setLatitudeDraft(latitude);
+    setLongitudeDraft(longitude);
+    const lat = Number(latitude),
+      lng = Number(longitude);
+    if (
+      latitude.trim() &&
+      longitude.trim() &&
+      Number.isFinite(lat) &&
+      Number.isFinite(lng) &&
+      Math.abs(lat) <= 90 &&
+      Math.abs(lng) <= 180
+    )
+      onChange({
+        name: value?.name || nameDraft || 'Selected location',
+        latitude: lat,
+        longitude: lng,
+      });
+    else onChange(null);
+  }
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<LocationPoint[]>([]);
   const [error, setError] = useState('');
@@ -31,6 +56,7 @@ export function LocationPicker({
     setBusy('search');
     setError('');
     try {
+      await prepareSearch?.();
       const data = z
         .array(PlaceSchema)
         .parse(await api(`/maps/search?q=${encodeURIComponent(query)}`));
@@ -118,14 +144,11 @@ export function LocationPicker({
       <label>
         Address or landmark
         <input
-          value={value?.name ?? ''}
-          onChange={(e) =>
-            onChange({
-              latitude: value?.latitude ?? 0,
-              longitude: value?.longitude ?? 0,
-              name: e.target.value,
-            })
-          }
+          value={value?.name ?? nameDraft}
+          onChange={(e) => {
+            setNameDraft(e.target.value);
+            if (value) onChange({ ...value, name: e.target.value });
+          }}
           required
           maxLength={160}
         />
@@ -140,13 +163,12 @@ export function LocationPicker({
             max={90}
             step="any"
             required
-            value={value?.latitude ?? ''}
+            value={value?.latitude ?? latitudeDraft}
             onChange={(e) =>
-              onChange({
-                name: value?.name ?? 'Selected location',
-                latitude: Number(e.target.value),
-                longitude: value?.longitude ?? 0,
-              })
+              coordinates(
+                e.target.value,
+                value ? String(value.longitude) : longitudeDraft,
+              )
             }
           />
         </label>
@@ -159,13 +181,12 @@ export function LocationPicker({
             max={180}
             step="any"
             required
-            value={value?.longitude ?? ''}
+            value={value?.longitude ?? longitudeDraft}
             onChange={(e) =>
-              onChange({
-                name: value?.name ?? 'Selected location',
-                longitude: Number(e.target.value),
-                latitude: value?.latitude ?? 0,
-              })
+              coordinates(
+                value ? String(value.latitude) : latitudeDraft,
+                e.target.value,
+              )
             }
           />
         </label>

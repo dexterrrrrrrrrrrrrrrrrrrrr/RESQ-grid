@@ -49,6 +49,7 @@ export const PublicUserSchema = z.object({
   email: z.string().email(),
   role: RoleSchema,
   emailVerified: z.boolean(),
+  isAnonymous: z.boolean().default(false),
 });
 export type PublicUser = z.infer<typeof PublicUserSchema>;
 export const PortalSchema = z.object({
