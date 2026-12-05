@@ -490,6 +490,79 @@ describe.skipIf(process.env.RUN_DB_TESTS !== '1')(
         (await post('hospital', `/hospital/patients/${id}/discharge`)).status,
       ).toBe(200);
     });
+    it('persists explicit acknowledgements with identity, authorization and safe retries', async () => {
+      const id = await create();
+      const path = `/incidents/${id}/messages`;
+      const sent = await post('citizen', path, {
+        clientKey: randomUUID(),
+        body: 'QA: please confirm this access instruction.',
+      });
+      expect(sent.status).toBe(201);
+      expect(sent.body.isOwn).toBe(true);
+      expect(sent.body.acknowledgements).toEqual([]);
+      const ack = `${path}/${sent.body.id}/acknowledge`;
+      expect(
+        (await request(app).post(ack).set('Origin', origin).send({})).status,
+      ).toBe(401);
+      expect((await post('citizen', ack)).status).toBe(409);
+      expect((await post('other', ack)).status).toBe(404);
+      expect((await post('crew', ack)).status).toBe(404);
+      expect((await post('hospital', ack)).status).toBe(404);
+      expect(
+        (await post('command', ack, { name: 'forged', role: 'HOSPITAL' }))
+          .status,
+      ).toBe(400);
+      expect(
+        (await agents.command.get(path)).body.messages[0].acknowledgements,
+      ).toEqual([]);
+      const [first, retry] = await Promise.all([
+        post('command', ack),
+        post('command', ack),
+      ]);
+      expect(first.status).toBe(200);
+      expect(retry.status).toBe(200);
+      expect(retry.body.acknowledgements).toEqual(first.body.acknowledgements);
+      expect(first.body.acknowledgedByMe).toBe(true);
+      expect(first.body.isOwn).toBe(false);
+      expect(first.body.acknowledgements).toEqual([
+        { name: 'Workflow command', role: 'COMMAND', at: expect.any(String) },
+      ]);
+      expect(first.body.acknowledgements[0].userId).toBeUndefined();
+      const citizenView = (await agents.citizen.get(path)).body.messages[0];
+      expect(citizenView.acknowledgedByMe).toBe(false);
+      expect(citizenView.acknowledgements).toEqual(first.body.acknowledgements);
+      expect((await post('command', `/incidents/${id}/assign`)).status).toBe(
+        200,
+      );
+      expect((await post('crew', ack)).status).toBe(200);
+      const otherId = await create();
+      expect(
+        (
+          await post(
+            'command',
+            `/incidents/${otherId}/messages/${sent.body.id}/acknowledge`,
+          )
+        ).status,
+      ).toBe(404);
+      await post('citizen', `/incidents/${otherId}/status`, {
+        status: 'CANCELLED',
+        expectedStatus: 'REQUESTED',
+        mutationKey: randomUUID(),
+      });
+      await finish(id);
+      expect((await post('hospital', ack)).status).toBe(409);
+      expect((await post('crew', ack)).status).toBe(200);
+      const final = (await agents.citizen.get(path)).body.messages[0];
+      expect(final.acknowledgements).toHaveLength(2);
+      expect(
+        await db.messageAcknowledgement.count({
+          where: { messageId: sent.body.id },
+        }),
+      ).toBe(2);
+      expect(
+        (await post('hospital', `/hospital/patients/${id}/discharge`)).status,
+      ).toBe(200);
+    });
     it('paginates older messages without leaking other requests and limits repeated sends', async () => {
       const id = await create(),
         other = await create();
