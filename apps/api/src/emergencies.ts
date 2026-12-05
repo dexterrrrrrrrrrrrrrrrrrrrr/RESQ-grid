@@ -488,7 +488,11 @@ export function createEmergencyRouter(
   router.post('/incidents/:id/status', async (req, res) => {
     const user: PublicUser = res.locals.user;
     const target = z
-      .object({ status: EmergencyStatusSchema })
+      .object({
+        status: EmergencyStatusSchema,
+        mutationKey: z.string().uuid().optional(),
+        expectedStatus: EmergencyStatusSchema.optional(),
+      })
       .safeParse(req.body);
     if (!target.success)
       throw new WorkflowError(400, 'Choose a valid response status.');
@@ -499,6 +503,35 @@ export function createEmergencyRouter(
       });
       if (!incident || !visibleTo(incident, user))
         throw new WorkflowError(404, 'Request not found.');
+      const fingerprint = JSON.stringify({
+        status: target.data.status,
+        expectedStatus: target.data.expectedStatus,
+      });
+      if (target.data.mutationKey) {
+        const receipt = await tx.mutationReceipt.findUnique({
+          where: { id: target.data.mutationKey },
+        });
+        if (receipt) {
+          if (
+            receipt.actorId !== user.id ||
+            receipt.incidentId !== incident.id ||
+            receipt.fingerprint !== fingerprint
+          )
+            throw new WorkflowError(
+              409,
+              'Operation reference is already in use.',
+            );
+          return incident;
+        }
+      }
+      if (
+        target.data.expectedStatus &&
+        target.data.expectedStatus !== incident.status
+      )
+        throw new WorkflowError(
+          409,
+          'The request changed while you were offline. Review its current status.',
+        );
       const status = target.data.status;
       const canCancel =
         user.role === 'CITIZEN' &&
@@ -552,6 +585,15 @@ export function createEmergencyRouter(
           data: { reserved: { decrement: 1 }, occupied: { increment: 1 } },
         });
       }
+      if (target.data.mutationKey)
+        await tx.mutationReceipt.create({
+          data: {
+            id: target.data.mutationKey,
+            actorId: user.id,
+            incidentId: incident.id,
+            fingerprint,
+          },
+        });
       const notes: Record<string, string> = {
         ACCEPTED: 'Crew accepted the assignment',
         EN_ROUTE: 'Crew is on the way',
