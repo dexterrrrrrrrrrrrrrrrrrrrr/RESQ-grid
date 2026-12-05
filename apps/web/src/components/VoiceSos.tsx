@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { SosAssistResultSchema } from '@resq/shared';
+import { SosAssistResultSchema, type SosLanguage } from '@resq/shared';
 import type { z } from 'zod';
 import { Mic, Square } from 'lucide-react';
 import { api } from '../lib/api';
@@ -12,9 +12,11 @@ import { Button } from './ui/button';
 type Draft = z.infer<typeof SosAssistResultSchema>;
 export function VoiceSos({
   hasLocation,
+  language = 'en-IN',
   onUse,
 }: {
   hasLocation: boolean;
+  language?: SosLanguage;
   onUse: (description: string) => void;
 }) {
   const [transcript, setTranscript] = useState(''),
@@ -91,7 +93,7 @@ export function VoiceSos({
     recognition.current?.abort();
     const current = new Constructor();
     recognition.current = current;
-    current.lang = 'en-IN';
+    current.lang = language;
     current.continuous = false;
     current.interimResults = true;
     current.onresult = (event) => {
