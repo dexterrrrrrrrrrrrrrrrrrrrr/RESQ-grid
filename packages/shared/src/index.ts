@@ -94,18 +94,28 @@ export const IncidentSchema = z.object({
   status: EmergencyStatusSchema,
   createdAt: z.string(),
   citizenName: z.string(),
+  priority: z.number().default(1),
+  requirement: z.string().default('GENERAL'),
+  decision: z.string().nullable().default(null),
   ambulance: z
     .object({
       id: z.string(),
       label: z.string(),
       crewName: z.string().nullable(),
+      latitude: z.number().optional(),
+      longitude: z.number().optional(),
+      locationAt: z.string().nullable().optional(),
+      accuracy: z.number().nullable().optional(),
+      sharing: z.boolean().optional(),
     })
     .nullable(),
   hospital: z
     .object({
       id: z.string(),
       name: z.string(),
-      confirmation: z.enum(['PENDING', 'CONFIRMED', 'ADMITTED']),
+      latitude: z.number().optional(),
+      longitude: z.number().optional(),
+      confirmation: z.enum(['PENDING', 'CONFIRMED', 'ADMITTED', 'DISCHARGED']),
     })
     .nullable(),
   history: z.array(
@@ -138,35 +148,15 @@ export const StatusLabels: Record<EmergencyStatus, string> = {
   COMPLETED: 'Patient admitted',
   CANCELLED: 'Cancelled',
 };
-export interface Network {
-  hospitals: {
-    id: string;
-    name: string;
-    address: string;
-    synthetic: boolean;
-    resources: {
-      id: string;
-      type: string;
-      total: number;
-      available: number;
-      reserved: number;
-      occupied: number;
-    }[];
-  }[];
-  ambulances: {
-    id: string;
-    label: string;
-    status: 'AVAILABLE' | 'ASSIGNED' | 'OFFLINE';
-    synthetic: boolean;
-  }[];
-}
-
 export const NetworkSchema = z.object({
   hospitals: z.array(
     z.object({
       id: z.string(),
       name: z.string(),
       address: z.string(),
+      latitude: z.number(),
+      longitude: z.number(),
+      specialties: z.array(z.string()),
       synthetic: z.boolean(),
       resources: z.array(
         z.object({
@@ -176,6 +166,7 @@ export const NetworkSchema = z.object({
           available: z.number().int(),
           reserved: z.number().int(),
           occupied: z.number().int(),
+          updatedAt: z.string(),
         }),
       ),
     }),
@@ -185,7 +176,137 @@ export const NetworkSchema = z.object({
       id: z.string(),
       label: z.string(),
       status: z.enum(['AVAILABLE', 'ASSIGNED', 'OFFLINE']),
+      latitude: z.number(),
+      longitude: z.number(),
+      locationAt: z.string().nullable(),
+      accuracy: z.number().nullable(),
+      sharing: z.boolean(),
       synthetic: z.boolean(),
     }),
   ),
+});
+
+export const CoordinatesSchema = z.object({
+  latitude: z.number().min(-90).max(90),
+  longitude: z.number().min(-180).max(180),
+});
+export const PositionSchema = CoordinatesSchema.extend({
+  accuracy: z.number().min(0).max(100000),
+  timestamp: z.string().datetime(),
+});
+export const HospitalInputSchema = CoordinatesSchema.extend({
+  name: z.string().trim().min(3).max(120),
+  address: z.string().trim().min(3).max(160),
+  specialties: z
+    .array(z.enum(['GENERAL', 'TRAUMA', 'CARDIAC', 'STROKE', 'PEDIATRIC']))
+    .min(1)
+    .max(5),
+});
+export const VehicleInputSchema = z.object({
+  label: z.string().trim().min(2).max(40),
+  status: z.enum(['AVAILABLE', 'OFFLINE']),
+});
+export const CapacityInputSchema = z.object({
+  total: z.number().int().min(0).max(10000),
+  expectedUpdatedAt: z.string().datetime(),
+});
+export const ClinicalRequirementSchema = z.object({
+  priority: z.number().int().min(1).max(3),
+  requirement: z.enum(['GENERAL', 'TRAUMA', 'CARDIAC', 'STROKE', 'PEDIATRIC']),
+});
+export const PlaceSchema = CoordinatesSchema.extend({
+  id: z.string(),
+  name: z.string(),
+});
+export const RouteSchema = z.object({
+  distance: z.number().min(0),
+  duration: z.number().min(0),
+  coordinates: z.array(z.tuple([z.number(), z.number()])),
+  source: z.literal('OSRM'),
+});
+
+export type Network = z.infer<typeof NetworkSchema>;
+export const PlanningInputSchema = CoordinatesSchema.extend({
+  name: z.string().trim().min(3).max(100),
+  count: z.number().int().min(1).max(20),
+  radius: z.number().min(0.1).max(30),
+  seed: z.number().int().min(1).max(2147483647),
+  closedResources: z.array(z.string()).max(20),
+});
+
+export const InviteInputSchema = z.object({
+  email: EmailSchema,
+  role: z.enum(['AMBULANCE', 'HOSPITAL']),
+});
+export const DoctorInputSchema = z.object({
+  name: NameSchema,
+  specialty: z.string().trim().min(2).max(80),
+});
+export const CareInputSchema = z.object({
+  handover: z.string().trim().max(4000),
+  doctorId: z.string().uuid().nullable(),
+  expectedUpdatedAt: z.string().datetime().nullable(),
+});
+export const HospitalCareSchema = z.object({
+  doctors: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      specialty: z.string(),
+      active: z.boolean(),
+    }),
+  ),
+  patients: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      status: EmergencyStatusSchema,
+      reservation: z.string(),
+      care: z
+        .object({
+          handover: z.string(),
+          doctorId: z.string().nullable(),
+          admittedAt: z.string().nullable(),
+          dischargedAt: z.string().nullable(),
+          updatedAt: z.string(),
+        })
+        .nullable(),
+    }),
+  ),
+});
+
+export const CoverageInputSchema = z.object({
+  responseMinutes: z.number().int().min(5).max(30).default(10),
+});
+export const CoverageResultSchema = z.object({
+  calculated: z.boolean(),
+  generatedAt: z.string().datetime(),
+  sampleSize: z.number().int(),
+  crewCount: z.number().int(),
+  postCount: z.number().int(),
+  responseMinutes: z.number(),
+  baselinePercent: z.number(),
+  proposedPercent: z.number(),
+  warnings: z.array(z.string()),
+  moves: z.array(
+    z.object({
+      ambulanceId: z.string(),
+      label: z.string(),
+      hospitalId: z.string(),
+      hospital: z.string(),
+      latitude: z.number(),
+      longitude: z.number(),
+      travelMinutes: z.number(),
+    }),
+  ),
+});
+export const HandoverCodeSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .regex(/^(?:RESQ-HANDOVER:)?[A-Za-z0-9_-]{32}$/),
+});
+export const HandoverIssuedSchema = z.object({
+  code: z.string(),
+  expiresAt: z.string().datetime(),
 });

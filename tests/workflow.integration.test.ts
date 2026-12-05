@@ -26,13 +26,16 @@ describe.skipIf(process.env.RUN_DB_TESTS !== '1')(
       { checkDatabase: async () => {}, checkIntelligence: async () => {} },
       origin,
       auth,
-      createEmergencyRouter(db, auth, (id) => events.publish(id)),
+      createEmergencyRouter(db, auth, (id) => events.publish(id), true),
     );
     const server = createServer(app);
     const realtime = attachRealtime(server, auth, db, origin);
     events.publish = realtime.publish;
     const fixture = randomUUID();
-    const users: Record<string, { id: string; cookie: string }> = {};
+    const users: Record<
+      string,
+      { id: string; cookie: string; password: string }
+    > = {};
     const sockets: Socket[] = [];
     const agents: Record<string, ReturnType<typeof request.agent>> = {};
     let resourceId: string;
@@ -53,7 +56,7 @@ describe.skipIf(process.env.RUN_DB_TESTS !== '1')(
         const result = await auth.api.signUpEmail({
           body: { name: `Workflow ${key}`, email, password },
         });
-        users[key] = { id: result.user.id, cookie: '' };
+        users[key] = { id: result.user.id, cookie: '', password };
         await db.user.update({
           where: { id: result.user.id },
           data: { role: role as Role },
@@ -113,6 +116,12 @@ describe.skipIf(process.env.RUN_DB_TESTS !== '1')(
       if (ambulanceId)
         await db.ambulance.delete({ where: { id: ambulanceId } });
       if (hospitalId) await db.hospital.delete({ where: { id: hospitalId } });
+      await db.accessInvite.deleteMany({
+        where: { createdBy: users.command.id },
+      });
+      await db.planningRun.deleteMany({
+        where: { actorId: { in: Object.values(users).map((u) => u.id) } },
+      });
       await db.user.deleteMany({
         where: { id: { in: Object.values(users).map((u) => u.id) } },
       });
@@ -363,6 +372,538 @@ describe.skipIf(process.env.RUN_DB_TESTS !== '1')(
       expect(socket.connected).toBe(true);
       socket.disconnect();
     }, 10000);
+    it('live dispatch rejects missing GPS and accepts only current owner telemetry', async () => {
+      const realApp = createApp(
+        { checkDatabase: async () => {}, checkIntelligence: async () => {} },
+        origin,
+        auth,
+        createEmergencyRouter(db, auth, (id) => events.publish(id)),
+      );
+      const id = await create();
+      const assign = () =>
+        request(realApp)
+          .post(`/incidents/${id}/assign`)
+          .set('Origin', origin)
+          .set('Cookie', users.command.cookie)
+          .send({});
+      expect((await assign()).status).toBe(409);
+      const gps = {
+        latitude: 48.8566,
+        longitude: 2.3522,
+        accuracy: 15,
+        timestamp: new Date().toISOString(),
+      };
+      expect((await post('citizen', '/telemetry', gps)).status).toBe(403);
+      expect(
+        (
+          await post('crew', '/telemetry', {
+            ...gps,
+            timestamp: new Date(Date.now() - 120000).toISOString(),
+          })
+        ).status,
+      ).toBe(400);
+      expect((await post('crew', '/telemetry', gps)).status).toBe(200);
+      expect((await post('crew', '/telemetry', gps)).status).toBe(409);
+      const preview = await request(realApp)
+        .post('/dispatch/preview')
+        .set('Origin', origin)
+        .set('Cookie', users.command.cookie)
+        .send({});
+      expect(preview.status, JSON.stringify(preview.body)).toBe(200);
+      expect(
+        preview.body.assignments.some(
+          (a: { incidentId: string }) => a.incidentId === id,
+        ),
+      ).toBe(true);
+      const commit = () =>
+        request(realApp)
+          .post('/dispatch/commit')
+          .set('Origin', origin)
+          .set('Cookie', users.command.cookie)
+          .send({ token: preview.body.token });
+      expect((await commit()).status).toBe(200);
+      expect((await commit()).status).toBe(409);
+      await finish(id);
+      expect((await post('crew', '/telemetry/stop')).status).toBe(200);
+    });
+    it('evaluates persistent scenarios without changing live incidents, crews or beds', async () => {
+      const before = await db.hospitalResource.findUniqueOrThrow({
+        where: { id: resourceId },
+      });
+      const active = await db.emergencyIncident.count();
+      const input = {
+        name: `Scenario ${fixture}`,
+        latitude: 48.8566,
+        longitude: 2.3522,
+        count: 5,
+        radius: 2,
+        seed: 1,
+        closedResources: [],
+      };
+      expect((await post('citizen', '/planning', input)).status).toBe(403);
+      expect(
+        (await post('command', '/planning', { ...input, count: 50 })).status,
+      ).toBe(400);
+      const result = await post('command', '/planning', input);
+      expect(result.status, JSON.stringify(result.body)).toBe(201);
+      expect(result.body.data.kind).toBe('hypothetical');
+      expect(result.body.data.problem.incidents).toHaveLength(5);
+      expect(
+        (await agents.command.get('/planning')).body.some(
+          (r: { id: string }) => r.id === result.body.id,
+        ),
+      ).toBe(true);
+      expect(await db.emergencyIncident.count()).toBe(active);
+      const after = await db.hospitalResource.findUniqueOrThrow({
+        where: { id: resourceId },
+      });
+      expect([after.available, after.reserved, after.occupied]).toEqual([
+        before.available,
+        before.reserved,
+        before.occupied,
+      ]);
+    });
+    it('restricts real consultation signaling to assigned crew and hospital sessions', async () => {
+      const id = await create();
+      expect((await post('command', `/incidents/${id}/assign`)).status).toBe(
+        200,
+      );
+      expect((await post('citizen', `/incidents/${id}/call`)).status).toBe(403);
+      const call = await post('crew', `/incidents/${id}/call`);
+      expect(call.status).toBe(200);
+      expect((await post('hospital', `/incidents/${id}/call`)).body.id).toBe(
+        call.body.id,
+      );
+      const crew = await socketFor('crew'),
+        hospital = await socketFor('hospital'),
+        stranger = await socketFor('other');
+      await Promise.all(
+        [crew, hospital, stranger].map((s) =>
+          s.connected
+            ? Promise.resolve()
+            : new Promise<void>((resolve, reject) => {
+                s.once('connect', resolve);
+                s.once('connect_error', reject);
+              }),
+        ),
+      );
+      const join = (s: Socket) =>
+        new Promise<{ ok: boolean; initiator?: boolean }>((resolve) =>
+          s.emit('rtc:join', { callId: call.body.id }, resolve),
+        );
+      expect((await join(stranger)).ok).toBe(false);
+      expect((await join(crew)).initiator).toBe(true);
+      expect((await join(hospital)).ok).toBe(true);
+      const signal = new Promise<{ type: string; payload: { sdp: string } }>(
+        (resolve) => hospital.once('rtc:signal', resolve),
+      );
+      const ack = await new Promise<{ ok: boolean }>((resolve) =>
+        crew.emit(
+          'rtc:signal',
+          {
+            callId: call.body.id,
+            type: 'offer',
+            payload: { type: 'offer', sdp: 'test-signaling-only' },
+          },
+          resolve,
+        ),
+      );
+      expect(ack.ok).toBe(true);
+      expect((await signal).payload.sdp).toBe('test-signaling-only');
+      expect(
+        (
+          await new Promise<{ ok: boolean }>((resolve) =>
+            stranger.emit(
+              'rtc:signal',
+              {
+                callId: call.body.id,
+                type: 'offer',
+                payload: { type: 'offer', sdp: 'unauthorized' },
+              },
+              resolve,
+            ),
+          )
+        ).ok,
+      ).toBe(false);
+      expect(
+        (
+          await new Promise<{ ok: boolean }>((resolve) =>
+            crew.emit('rtc:end', {}, resolve),
+          )
+        ).ok,
+      ).toBe(true);
+      expect(
+        (
+          await db.consultation.findUniqueOrThrow({
+            where: { id: call.body.id },
+          })
+        ).status,
+      ).toBe('ENDED');
+      crew.disconnect();
+      hospital.disconnect();
+      stranger.disconnect();
+      await finish(id);
+    }, 15000);
+    it('safely replays one offline mutation and rejects a conflicting reuse', async () => {
+      const id = await create();
+      const mutationKey = randomUUID();
+      const body = {
+        status: 'CANCELLED',
+        expectedStatus: 'REQUESTED',
+        mutationKey,
+      };
+      expect(
+        (await post('citizen', `/incidents/${id}/status`, body)).status,
+      ).toBe(200);
+      expect(
+        (await post('citizen', `/incidents/${id}/status`, body)).status,
+      ).toBe(200);
+      expect(
+        await db.emergencyStatusHistory.count({ where: { incidentId: id } }),
+      ).toBe(2);
+      expect(
+        (
+          await post('citizen', `/incidents/${id}/status`, {
+            ...body,
+            status: 'COMPLETED',
+          })
+        ).status,
+      ).toBe(409);
+      expect(
+        (
+          await post('citizen', `/incidents/${id}/status`, {
+            status: 'CANCELLED',
+            expectedStatus: 'REQUESTED',
+            mutationKey: randomUUID(),
+          })
+        ).status,
+      ).toBe(409);
+    });
+    it('updates capacity with conflict checks, hands over care and releases a bed once on discharge', async () => {
+      const before = await db.hospitalResource.findUniqueOrThrow({
+        where: { id: resourceId },
+      });
+      const capacity = {
+        total: before.total + 2,
+        expectedUpdatedAt: before.updatedAt.toISOString(),
+      };
+      expect(
+        (
+          await post(
+            'citizen',
+            `/hospital/resources/${resourceId}/capacity`,
+            capacity,
+          )
+        ).status,
+      ).toBe(403);
+      expect(
+        (
+          await post(
+            'hospital',
+            `/hospital/resources/${resourceId}/capacity`,
+            capacity,
+          )
+        ).status,
+      ).toBe(200);
+      expect(
+        (
+          await post(
+            'hospital',
+            `/hospital/resources/${resourceId}/capacity`,
+            capacity,
+          )
+        ).status,
+      ).toBe(409);
+      const current = await db.hospitalResource.findUniqueOrThrow({
+        where: { id: resourceId },
+      });
+      expect(
+        (
+          await post('hospital', `/hospital/resources/${resourceId}/capacity`, {
+            total: 0,
+            expectedUpdatedAt: current.updatedAt.toISOString(),
+          })
+        ).status,
+      ).toBe(409);
+      const doctor = await post('hospital', '/hospital/doctors', {
+        name: 'Verification Doctor',
+        specialty: 'Emergency medicine',
+      });
+      expect(doctor.status).toBe(201);
+      const id = await create();
+      expect((await post('command', `/incidents/${id}/assign`)).status).toBe(
+        200,
+      );
+      const input = {
+        handover: 'Verification handover: observations recorded by crew.',
+        doctorId: null,
+        expectedUpdatedAt: null,
+      };
+      expect(
+        (await post('citizen', `/incidents/${id}/care`, input)).status,
+      ).toBe(404);
+      const handover = await post('crew', `/incidents/${id}/care`, input);
+      expect(handover.status).toBe(200);
+      expect((await post('crew', `/incidents/${id}/care`, input)).status).toBe(
+        409,
+      );
+      expect(
+        (
+          await post('crew', `/incidents/${id}/care`, {
+            ...input,
+            doctorId: doctor.body.id,
+            expectedUpdatedAt: handover.body.updatedAt,
+          })
+        ).status,
+      ).toBe(403);
+      expect(
+        (
+          await post('hospital', `/incidents/${id}/care`, {
+            ...input,
+            doctorId: randomUUID(),
+            expectedUpdatedAt: handover.body.updatedAt,
+          })
+        ).status,
+      ).toBe(400);
+      expect(
+        (
+          await post('hospital', `/incidents/${id}/care`, {
+            ...input,
+            doctorId: doctor.body.id,
+            expectedUpdatedAt: handover.body.updatedAt,
+          })
+        ).status,
+      ).toBe(200);
+      await finish(id);
+      const patients = await agents.hospital.get('/hospital/care');
+      const patient = patients.body.patients.find(
+        (p: { id: string }) => p.id === id,
+      );
+      expect(patient.care.doctorId).toBe(doctor.body.id);
+      expect(patient.care.admittedAt).not.toBeNull();
+      const occupied = await db.hospitalResource.findUniqueOrThrow({
+        where: { id: resourceId },
+      });
+      expect(
+        (await post('crew', `/hospital/patients/${id}/discharge`)).status,
+      ).toBe(403);
+      const results = await Promise.all([
+        post('hospital', `/hospital/patients/${id}/discharge`),
+        post('hospital', `/hospital/patients/${id}/discharge`),
+      ]);
+      expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+      const after = await db.hospitalResource.findUniqueOrThrow({
+        where: { id: resourceId },
+      });
+      expect(after.available).toBe(occupied.available + 1);
+      expect(after.occupied).toBe(occupied.occupied - 1);
+      expect(after.available + after.reserved + after.occupied).toBe(
+        after.total,
+      );
+      expect(
+        (await agents.citizen.get(`/incidents/${id}`)).body.hospital
+          .confirmation,
+      ).toBe('DISCHARGED');
+    });
+    it('requires command access for coverage and blocks suggestions while requests await dispatch', async () => {
+      expect(
+        (await request(app).post('/coverage').set('Origin', origin).send({}))
+          .status,
+      ).toBe(401);
+      expect((await post('citizen', '/coverage')).status).toBe(403);
+      expect(
+        (await post('command', '/coverage', { responseMinutes: 100 })).status,
+      ).toBe(400);
+      const id = await create();
+      const response = await post('command', '/coverage', {
+        responseMinutes: 10,
+      });
+      expect(response.status).toBe(200);
+      expect(response.body.moves).toEqual([]);
+      expect(response.body.warnings.join(' ')).toContain('await dispatch');
+      await advance(id, 'CANCELLED', 'citizen');
+    });
+    it('binds expiring single-use handover codes to the assigned receiving hospital', async () => {
+      const id = await create();
+      expect((await post('command', `/incidents/${id}/assign`)).status).toBe(
+        200,
+      );
+      expect(
+        (await post('citizen', `/incidents/${id}/handover-token`)).status,
+      ).toBe(403);
+      expect(
+        (await post('crew', `/incidents/${id}/handover-token`)).status,
+      ).toBe(409);
+      for (const state of ['ACCEPTED', 'EN_ROUTE', 'AT_SCENE'])
+        await advance(id, state);
+      await post('hospital', `/incidents/${id}/confirm`);
+      await advance(id, 'TO_HOSPITAL');
+      const first = await post('crew', `/incidents/${id}/handover-token`);
+      expect(first.status).toBe(201);
+      expect(
+        (
+          await post('hospital', '/hospital/handover/receive', {
+            code: first.body.code,
+          })
+        ).status,
+      ).toBe(409);
+      const second = await post('crew', `/incidents/${id}/handover-token`);
+      expect(second.status).toBe(201);
+      await advance(id, 'ARRIVED');
+      expect(
+        (
+          await post('hospital', '/hospital/handover/receive', {
+            code: first.body.code,
+          })
+        ).status,
+      ).toBe(409);
+      await db.handoverToken.updateMany({
+        where: { incidentId: id, revokedAt: null },
+        data: { expiresAt: new Date(Date.now() - 1000) },
+      });
+      expect(
+        (
+          await post('hospital', '/hospital/handover/receive', {
+            code: second.body.code,
+          })
+        ).status,
+      ).toBe(409);
+      const fresh = await post('crew', `/incidents/${id}/handover-token`);
+      const stored = await db.handoverToken.findFirst({
+        where: { incidentId: id, revokedAt: null },
+      });
+      expect(stored?.tokenHash).not.toContain(
+        fresh.body.code.replace('RESQ-HANDOVER:', ''),
+      );
+      expect(
+        (
+          await post('crew', '/hospital/handover/receive', {
+            code: fresh.body.code,
+          })
+        ).status,
+      ).toBe(403);
+      // A valid hospital role with another identity cannot redeem the assigned hospital's code.
+      const outsiderPassword = randomBytes(24).toString('base64url');
+      const outsiderEmail = `unassigned-${fixture}@workflow.resq.test`;
+      const outsider = await auth.api.signUpEmail({
+        body: {
+          name: 'Unassigned hospital',
+          email: outsiderEmail,
+          password: outsiderPassword,
+        },
+      });
+      users.outsider = { id: outsider.user.id, cookie: '', password: '' };
+      await db.user.update({
+        where: { id: outsider.user.id },
+        data: { role: 'HOSPITAL' },
+      });
+      const outsiderAgent = request.agent(app);
+      expect(
+        (
+          await outsiderAgent
+            .post('/api/auth/sign-in/email')
+            .set('Origin', origin)
+            .send({ email: outsiderEmail, password: outsiderPassword })
+        ).status,
+      ).toBe(200);
+      expect(
+        (
+          await outsiderAgent
+            .post('/hospital/handover/receive')
+            .set('Origin', origin)
+            .send({ code: fresh.body.code })
+        ).status,
+      ).toBe(404);
+      const responses = await Promise.all([
+        post('hospital', '/hospital/handover/receive', {
+          code: fresh.body.code,
+        }),
+        post('hospital', '/hospital/handover/receive', {
+          code: fresh.body.code,
+        }),
+      ]);
+      expect(responses.map((r) => r.status).sort()).toEqual([200, 409]);
+      expect(
+        (await post('crew', `/incidents/${id}/handover-token`)).status,
+      ).toBe(409);
+      expect(
+        await db.emergencyStatusHistory.count({
+          where: {
+            incidentId: id,
+            note: 'Receiving hospital acknowledged secure QR handover',
+          },
+        }),
+      ).toBe(1);
+      expect(
+        (await db.emergencyIncident.findUnique({ where: { id } }))?.status,
+      ).toBe('ARRIVED');
+      await advance(id, 'COMPLETED', 'hospital');
+      expect(
+        (await post('hospital', `/hospital/patients/${id}/discharge`)).status,
+      ).toBe(200);
+    });
+    it('issues hashed email-bound staff invitations and invalidates sessions on claim', async () => {
+      const email = (
+        await db.user.findUniqueOrThrow({ where: { id: users.other.id } })
+      ).email;
+      expect(
+        (await post('citizen', '/team/invite', { email, role: 'HOSPITAL' }))
+          .status,
+      ).toBe(403);
+      expect(
+        (await post('command', '/team/invite', { email, role: 'COMMAND' }))
+          .status,
+      ).toBe(400);
+      const invite = await post('command', '/team/invite', {
+        email,
+        role: 'HOSPITAL',
+      });
+      expect(invite.status).toBe(201);
+      const saved = await db.accessInvite.findUniqueOrThrow({
+        where: { id: invite.body.id },
+      });
+      expect(saved.tokenHash).not.toBe(invite.body.code);
+      expect(
+        (await post('citizen', '/team/claim', { code: invite.body.code }))
+          .status,
+      ).toBe(403);
+      await db.accessInvite.update({
+        where: { id: saved.id },
+        data: { expiresAt: new Date(Date.now() - 1000) },
+      });
+      expect(
+        (await post('other', '/team/claim', { code: invite.body.code })).status,
+      ).toBe(403);
+      await db.accessInvite.update({
+        where: { id: saved.id },
+        data: { expiresAt: new Date(Date.now() + 60000) },
+      });
+      expect(
+        (await post('other', '/team/claim', { code: invite.body.code })).status,
+      ).toBe(200);
+      expect(
+        (await db.user.findUniqueOrThrow({ where: { id: users.other.id } }))
+          .role,
+      ).toBe('HOSPITAL');
+      expect(
+        (await db.accessInvite.findUniqueOrThrow({ where: { id: saved.id } }))
+          .usedAt,
+      ).not.toBeNull();
+      expect((await agents.other.get('/incidents')).status).toBe(401);
+      // Restore the isolated viewer used by the remaining live-scoping check.
+      await db.user.update({
+        where: { id: users.other.id },
+        data: { role: 'CITIZEN' },
+      });
+      const login = await agents.other
+        .post('/api/auth/sign-in/email')
+        .set('Origin', origin)
+        .send({ email, password: users.other.password });
+      expect(login.status).toBe(200);
+      users.other.cookie = login.headers['set-cookie']
+        .map((c: string) => c.split(';')[0])
+        .join('; ');
+    });
     async function socketFor(who?: string) {
       const socket = connect(address, {
         transports: ['websocket'],
