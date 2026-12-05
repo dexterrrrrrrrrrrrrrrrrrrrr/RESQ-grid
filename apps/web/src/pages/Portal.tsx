@@ -1,3 +1,4 @@
+import { CoverageWorkspace } from './CoverageWorkspace';
 import { HospitalWorkspace } from './HospitalWorkspace';
 import { TeamWorkspace, ClaimInvite } from './TeamWorkspace';
 import { OfflineStatus } from '../components/OfflineStatus';
@@ -266,6 +267,7 @@ export function ModulePage() {
   if (!module) return <NotFound />;
   if (module.path === 'care' || module.path === 'resources')
     return <HospitalWorkspace />;
+  if (module.path === 'coverage') return <CoverageWorkspace />;
   if (module.path === 'team') return <TeamWorkspace />;
   if (module.path === 'planning') return <PlanningWorkspace />;
   if (module.path === 'map') return <MapWorkspace />;
