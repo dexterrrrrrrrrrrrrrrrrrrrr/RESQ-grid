@@ -1,3 +1,5 @@
+import { IssueHandover, ReceiveHandover } from '../components/QrHandover';
+import { Freshness } from '../components/Freshness';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { HospitalCareSchema, type Incident } from '@resq/shared';
 import type { z } from 'zod';
@@ -57,6 +59,7 @@ export function HospitalWorkspace() {
           {message}
         </p>
       )}
+      <ReceiveHandover onReceived={refresh} />
       <section className="workspace-card settings-card">
         <h2>Bed capacity</h2>
         <p>
@@ -93,6 +96,7 @@ export function HospitalWorkspace() {
                   {r.available} available · {r.reserved} reserved · {r.occupied}{' '}
                   occupied
                 </span>
+                <Freshness at={r.updatedAt} />
                 <Button disabled={busy}>Update total</Button>
               </form>
             ))}
@@ -276,6 +280,9 @@ export function CrewHandover({ incident }: { incident: Incident }) {
   return (
     <section>
       <h3>Patient handover</h3>
+      {['TO_HOSPITAL', 'ARRIVED'].includes(incident.status) && (
+        <IssueHandover incidentId={incident.id} />
+      )}
       {message && <p role="status">{message}</p>}
       {loaded && (
         <CareForm
