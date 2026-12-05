@@ -1,4 +1,10 @@
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  writeFileSync,
+  readFileSync,
+  appendFileSync,
+} from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -21,6 +27,14 @@ if (!existsSync('.env')) {
     { mode: 0o600, flag: 'wx' },
   );
   console.log('Created private local configuration with a random password.');
+}
+if (!/^BETTER_AUTH_SECRET=.+$/m.test(readFileSync('.env', 'utf8'))) {
+  appendFileSync(
+    '.env',
+    `\nBETTER_AUTH_SECRET=${randomBytes(48).toString('hex')}\n`,
+    { mode: 0o600 },
+  );
+  console.log('Created private authentication signing secret.');
 }
 if (!existsSync('.venv/bin/python')) {
   const candidates = [
