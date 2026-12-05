@@ -14,7 +14,7 @@
     "setup": "node scripts/setup.mjs",
     "dev": "node scripts/dev.mjs",
     "dev:db": "node scripts/database.mjs",
-    "build": "npm run build -w @resq/shared && npm run build -w @resq/api && npm run build -w @resq/web",
+    "build": "npm run build -w @resq/shared && npm run build -w @resq/api && npm run build -w @resq/web && node scripts/build-sw.mjs",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "lint": "eslint . && .venv/bin/ruff check services/intelligence",
     "format": "prettier --write .",
@@ -28,7 +28,10 @@
     "test:auth": "RUN_DB_TESTS=1 vitest run tests/auth.integration.test.ts",
     "demo:seed": "npm run demo:accounts && tsx scripts/seed-network.ts",
     "test:workflow": "RUN_DB_TESTS=1 vitest run tests/workflow.integration.test.ts",
-    "verify:journey": "tsx scripts/verify-journey.ts"
+    "verify:journey": "tsx scripts/verify-journey.ts",
+    "verify:maps": "tsx scripts/verify-maps.ts",
+    "turn:config": "node scripts/turn-config.mjs",
+    "preview:product": "RESQ_PREVIEW=1 node scripts/dev.mjs"
   },
   "dependencies": {
     "dotenv": "^16.5.0"
@@ -37,8 +40,10 @@
     "@eslint/js": "^9.28.0",
     "@types/node": "^22.15.0",
     "@types/supertest": "^6.0.3",
+    "embedded-postgres": "17.7.0-beta.16",
     "eslint": "^9.28.0",
     "eslint-plugin-react-hooks": "^5.2.0",
+    "fake-indexeddb": "^6.2.8",
     "globals": "^16.2.0",
     "prettier": "^3.5.3",
     "prisma": "7.10.1",
@@ -46,8 +51,7 @@
     "tsx": "^4.19.4",
     "typescript": "~5.8.3",
     "typescript-eslint": "^8.33.0",
-    "vitest": "5.1.2",
-    "embedded-postgres": "17.7.0-beta.16"
+    "vitest": "5.1.2"
   },
   "overrides": {
     "effect": "3.22.1"

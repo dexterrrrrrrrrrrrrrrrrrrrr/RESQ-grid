@@ -1,10 +1,10 @@
 # RESQ Grid 2.0
 
-RESQ Grid connects citizens, ambulance crews, hospitals and a command center through one emergency response journey. Citizens submit SOS requests with a location; command assigns an available crew and reserves a hospital bed; crews update their response; hospitals confirm and admit the patient. Each authorized workspace receives live updates and a persistent timeline.
+RESQ Grid connects citizens, ambulance crews, hospital teams and a command center through a persistent emergency response journey. This repository implements accounts, real SOS requests, protected live updates, GPS telemetry, OpenStreetMap search and routing, reviewed joint dispatch optimization, disaster planning, consultations, opt-in offline continuity, and hospital care through discharge.
 
 ## Start on macOS
 
-Requirements: Node 22.12+ (22 LTS), npm 10+, Python 3.11+. Setup detects Homebrew Python 3.12 or `RESQ_PYTHON`. No Docker, paid services, API keys, or system PostgreSQL installation needed.
+Requires Node 22 LTS (22.12+), npm 10+, Python 3.11+. The verified environment uses Python 3.12 on Apple silicon. No Docker or system PostgreSQL installation is required.
 
 ```sh
 npm ci
@@ -12,19 +12,57 @@ npm run setup
 npm run dev
 ```
 
-Open [localhost:5173](http://localhost:5173). Setup creates an ignored `.env` with a random local database password and an isolated Python environment. Existing configuration and database data are preserved. The development command runs PostgreSQL, applies checked-in migrations, and starts all three apps. Ctrl+C stops the managed services. Logs appear in the terminal. Port conflicts fail early.
+Open [RESQ Grid](http://localhost:5173). Setup generates private random credentials in ignored `.env`; never commit that file. Existing configuration and data are preserved. The supervisor starts a real project-local PostgreSQL 17 database, applies migrations, and starts the frontend, API and intelligence service. Ctrl+C stops its managed services. Data persists in `.local/postgres`; do not delete this directory to fix a startup issue.
 
-| Component    | Address                      | Purpose                                     |
-| ------------ | ---------------------------- | ------------------------------------------- |
-| React / Vite | http://localhost:5173        | Product website and four protected portals  |
-| Express      | http://127.0.0.1:4000/health | Process liveness                            |
-| Readiness    | http://127.0.0.1:4000/ready  | Real PostgreSQL query + intelligence health |
-| FastAPI      | http://127.0.0.1:8000/health | Intelligence scaffold liveness              |
-| PostgreSQL   | 127.0.0.1:5432               | Project-local persistent database           |
+For offline reload support, use the built product:
 
-All listeners bind to loopback. The intelligence service implements health only. Accounts and four role-specific portals are available. The bundled response network uses clearly identified sample resources and does not contact emergency services. Advanced medical processing, maps and video calls are not implemented. There is no Judge Evidence Console.
+```sh
+npm run build
+npm run preview:product
+```
 
-## Verify
+Stop the previous supervisor before starting another. Open Offline & sync and wait for “App is ready to reopen offline” before testing an outage. Offline storage is opt-in, private to the signed-in account, and expires after 24 hours. Cached information is marked stale. Unsent SOS/status updates remain visibly undelivered until an authenticated replay succeeds; conflicts require review. API responses and map tiles are never cached by the service worker. Avoid storing patient information on shared devices.
+
+| Component    | Address                      | Purpose                                   |
+| ------------ | ---------------------------- | ----------------------------------------- |
+| Website      | http://localhost:5173        | Four protected workspaces                 |
+| API health   | http://127.0.0.1:4000/health | Liveness                                  |
+| Readiness    | http://127.0.0.1:4000/ready  | Actual PostgreSQL + intelligence checks   |
+| Intelligence | http://127.0.0.1:8000/health | FastAPI; authenticated internal optimizer |
+| PostgreSQL   | 127.0.0.1:5432               | Persistent local database                 |
+
+All listeners bind to loopback. Phones cannot reach this localhost installation directly. A multi-device installation needs a reachable HTTPS address and corresponding trusted-origin configuration; that deployment is not configured here.
+
+## Connect the real team
+
+Public signup creates a citizen account. The existing operator account supplied by the owner has Command Center access in the local database; no personal email or automatic admin grant is hardcoded in source.
+
+1. Command Center → Team access: create a 24-hour, single-use invitation for a teammate's registered email and ambulance/hospital role. Share the private code yourself. No email is sent automatically.
+2. Teammate → My account: accept the code, then sign in again. Role changes revoke existing sessions. Invitations store only a token hash and cannot grant Command Center access.
+3. Ambulance overview: register the actual vehicle, select availability, explicitly share live location. Fresh device fixes are required for dispatch.
+4. Hospital overview: register the actual facility, address, map point and capabilities. New facilities start at zero beds. Patient care → enter the actual operational total and staff directory.
+
+Live queries exclude legacy sample resources and sample-account incidents. No sample accounts or network are seeded automatically. Historical user-created requests remain intact. Legacy seed scripts exist only for isolated verification and are not the real onboarding flow.
+
+## Connected workflows
+
+Citizen SOS uses device GPS, an explicitly selected search result, a map point or keyboard coordinates. No fixed city is substituted when GPS fails. Location timestamps and accuracy are visible. Crew telemetry is owner-authenticated, rejects old/duplicate fixes, and becomes ineligible for dispatch after two minutes without an update.
+
+Command reviews OR-Tools CP-SAT recommendations before applying them. Allocation considers urgency, specialty compatibility, ambulance uniqueness, a 50 km straight-line service radius and actual reported bed capacity. It compares a greedy baseline without inventing a speedup. NetworkX reports eligibility connectivity. A one-use recommendation expires after a minute and rejects changed snapshots. Assignment and reservations commit atomically. Road geometry and non-traffic travel estimates come separately from OSRM.
+
+Disaster planning creates clearly hypothetical demand against the current response network, with seeded reproducibility and facility closures. Saved runs are scoped to the command account. Planning never changes live dispatch or capacity.
+
+Assigned crew and receiving hospital can open a WebRTC consultation. Signaling checks current authorization for both participants; media is peer-to-peer, not recorded. Camera/microphone controls, bitrate adaptation and audio fallback are implemented. STUN is provided without a key. Restrictive networks may require a reachable coturn relay. `TURN_PUBLIC_IP=<your reachable IPv4> npm run turn:config` generates private coturn configuration; it does not install or start a public relay. No relay is configured in the verified local environment. Physical media across devices/networks remains unverified.
+
+Hospital confirmation precedes transport. Admission releases the ambulance and moves a reserved bed to occupied. Hospital staff can save clinical handovers, assign their own doctors and discharge an admitted patient. Discharge releases the occupied bed exactly once. Capacity edits reject stale versions and totals below reserved + occupied. The directory is staff-entered, not an external medical registry. Dispatch urgency and capabilities are operational inputs, not automated diagnosis.
+
+## Free components and limits
+
+No paid subscription, paid API, proprietary map key or hosted video account is required. Maps use Leaflet + OpenStreetMap tiles, explicit cached Nominatim search and OSRM routing. Optimization runs locally with OR-Tools and NetworkX. Data uses PostgreSQL/Prisma; offline storage uses IndexedDB/Dexie; consultations use WebRTC/Socket.IO and optional free coturn software.
+
+Public map services have limits and no availability guarantee. Attribution is preserved, searches are globally paced, and tiles are not prefetched for offline use. You can configure compatible self-hosted geocoding/routing endpoints. Hosting, internet access and running a public relay depend on the infrastructure you choose; no paid infrastructure was provisioned or promised here.
+
+## Verification
 
 ```sh
 npm run build
@@ -32,68 +70,23 @@ npm run typecheck
 npm run lint
 npm run format:check
 npm test
-# With npm run dev running in another terminal:
+# With services running:
 npm run verify:live
+npm run verify:maps
 npm run db:check
 npm run test:auth
 npm run test:workflow
 ```
 
-Database check writes a unique foundation marker, disconnects, reconnects, reads it and removes only that marker. Health is independent of dependency failures; readiness returns HTTP 503 when a dependency is unavailable and never exposes connection strings.
+Integration tests create isolated fixture accounts/resources and clean up their records. They cover ownership, concurrent allocation, bed invariants, current telemetry, actual optimizer calls, planning isolation, consultation signaling, durable replay, care and invitation security. Device GPS, actual media and browser outages require separate browser checks; passing an API fixture is not evidence of physical movement or a successful video call. See `docs/PHASE_3_REPORT.md` through `docs/PHASE_7_REPORT.md` for actual results and open checks.
 
-## Structure
+## Structure and configuration
 
-- `apps/web`: React, Vite, TypeScript, Tailwind 4, editable shadcn-style Button and component configuration.
-- `apps/api`: Express 5, secure account sessions, scoped emergency APIs, transactional dispatch and Socket.IO.
-- `packages/shared`: Zod contracts shared by the browser and API.
-- `services/intelligence`: FastAPI health scaffold with pytest.
-- `prisma`: PostgreSQL account and emergency schema, migrations and allocation constraints.
-- `scripts`: macOS-compatible setup, service supervisor, database and live checks.
-- `docs`: verification results, blueprint availability and phase gates.
+- `apps/web`: React/Vite/TypeScript, four role workspaces, Leaflet, WebRTC, offline continuity.
+- `apps/api`: Express/TypeScript, Better Auth sessions, scoped APIs and Socket.IO.
+- `packages/shared`: shared Zod input/response contracts.
+- `services/intelligence`: FastAPI, OR-Tools and NetworkX.
+- `prisma`: schema, checked migrations, booking/capacity constraints.
+- `scripts`: macOS setup, supervisor, database, verification, offline build and optional relay configuration.
 
-## PostgreSQL options
-
-Default: `embedded-postgres` starts a real PostgreSQL 17 process using platform binaries installed within this project. The package wrapper has a beta version tag; it is a development convenience, not a production deployment choice. Data lives in ignored `.local/postgres`. Never remove it to fix startup without deciding whether you need its contents. Credentials live only in ignored `.env`; changing the password in `.env` does not rotate an existing database role.
-
-To use an existing PostgreSQL server, set `LOCAL_DATABASE=0` and supply your own `DATABASE_URL` in `.env`. Create a dedicated local database and role first, then run `npm run db:migrate`. Do not use a production database. API connectivity is checked using Prisma. Optional Homebrew alternative:
-
-```sh
-brew install postgresql@17
-brew services start postgresql@17
-# Use psql interactively to create a dedicated role with a password and a database.
-# Set DATABASE_URL locally; never paste credentials into source control.
-```
-
-When managing PostgreSQL yourself, `npm run dev` leaves its lifecycle to you. The supervisor still manages frontend, API and intelligence. Individual app commands need the root environment exported; the recommended combined command does that automatically.
-
-## Development choices
-
-Dependencies are locked in `package-lock.json`. Prisma 7.10.1 is pinned with the PostgreSQL driver adapter and root Prisma configuration. The `effect` override pins a security patch for Prisma’s configuration dependency. Shared TypeScript is consumed as source through Vite/tsx; build emits API artifacts for verification, and this repository currently provides development startup only. Vite's API proxy is a development convenience. Production hosting is not configured.
-
-Python direct and transitive dependencies are pinned in `requirements.lock.txt` for the verified Python 3.12 environment. No secrets, personal data or synthetic portal accounts are checked in.
-
-## Local role accounts
-
-After startup, run `npm run demo:seed`. This preserves existing data while adding three synthetic Bengaluru hospitals (16 starting beds), one available crewed ambulance and one offline ambulance. The four generated synthetic credentials are saved privately to `.local/DEMO_ACCOUNTS.md`. Public signup always creates a citizen. Professional roles are never self-selected in the website. Run `npm run test:auth` against the local database to verify authentication and role boundaries.
-
-## Emergency workflow
-
-Citizen signup never grants a professional role. Sample professional accounts are provisioned by the local seed script; production organization onboarding remains a separate task.
-
-Dispatch chooses the nearest eligible crewed ambulance and hospital bed within 50 km using straight-line distance. This is deterministic resource matching; it does not calculate traffic, clinical suitability or an arrival estimate. Assignment, bed reservation, response history and audit records commit in one serializable transaction. Conditional updates and database constraints prevent double-booking and negative capacity.
-
-The ambulance progresses through accepted, en route, at scene, travelling to hospital and arrived. Hospital confirmation is required before transport. Hospital admission completes the emergency response, releases the ambulance and moves the reserved bed to occupied. Discharge/bed release is not implemented. A citizen may cancel an unassigned request. Each citizen can have up to three active requests.
-
-Request ownership and professional assignment are checked on the server. Realtime delivery rechecks sessions and roles, including logout revocation. Request creation accepts a stable reference to prevent accidental duplicate submission. A disconnected browser can refresh from the stored database state.
-
-To verify a whole journey across a complete service restart, start the services and seed the sample accounts, then:
-
-```sh
-npm run verify:journey -- --start
-# Stop npm run dev with Ctrl+C, then start it again.
-npm run verify:journey -- --finish
-```
-
-The check signs into all four sample roles without printing credentials, creates one clearly synthetic SOS, verifies its persisted assignment after restart, completes admission, and removes only its own request while returning its test bed. Finish a pending check before starting another. Do not run this against a real response network.
-
-Health records, intelligent report processing, live maps/routing and video consultations are pending. The FastAPI service remains a health scaffold. See `docs/PHASE_2_REPORT.md` for actual verification and known limitations.
+To use an existing dedicated PostgreSQL database, set `LOCAL_DATABASE=0` and a private `DATABASE_URL`, then run migrations. The embedded package wrapper carries a beta version tag and is a local development convenience. Lockfiles pin JavaScript and Python dependencies. The `effect` override is a security patch for a Prisma dependency. Production hosting is not configured. Health-record report processing, recovery/nutrition and later integration work are reserved for the event. There is no Judge Evidence Console.
