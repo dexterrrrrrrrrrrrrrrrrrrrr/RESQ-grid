@@ -74,6 +74,10 @@ AI drafting runs on this Mac using free Ollama + NVIDIA Nemotron. Install [Ollam
 
 The model extracts quoted facts and a reported landmark. Server checks reject details absent from the transcript. It cannot diagnose, choose urgency, set coordinates or dispatch a crew. Users must check for omitted details too. There are no model tool calls or autonomous clinical agents. See [voice and sync verification](docs/VOICE_SOS_AND_SYNC.md) for actual checks and remaining physical-device checks.
 
+## Connection recovery
+
+Response workspaces and immediate SOS tracking show the last successful sync, explicit outage warnings and a retry control. Live events no longer repeatedly cancel in-flight response reads; bursts are coalesced into a follow-up. Reads have a ten-second deadline, retry every 15 seconds and refresh when connectivity/focus returns. Both incident and resource responses must validate before replacing the visible snapshot. Offline-storage failure does not invalidate a successful live sync. A lost mutation response is labelled delivery-unconfirmed, since the server may already have saved it. See [connection recovery checks](docs/CONNECTION_RECOVERY.md).
+
 ## Confirmed team messages
 
 Open a request → Response messages. A recipient can choose **Confirm I've read** on another person's message. The sender and currently authorized participants see the confirming person's name, role and time. Reading a page never generates a confirmation automatically; confirmation records receipt, not completion of an action. Repeated confirmations keep the original timestamp and create no duplicates. Closed requests preserve confirmation history and reject new confirmations. This uses the existing free database and live updates, with no messaging subscription. See [verification and limits](docs/CONFIRMED_TEAM_MESSAGES.md).
@@ -122,7 +126,7 @@ To use an existing dedicated PostgreSQL database, set `LOCAL_DATABASE=0` and a p
 
 ### Video consultation and private phone checks
 
-Assigned teams can open **Video consultation** from either staff workspace. See [call verification and device limits](docs/VIDEO_CONSULTATION_CHECK.md) and [private phone-testing preparation](docs/PRIVATE_PHONE_TESTING.md). `npm run phone:check` checks local readiness without publishing anything. No public phone link or TURN relay is active.
+Assigned teams can open **Video consultation** from either staff workspace. Camera-unavailable errors can fall back to microphone only, and interrupted calls release capture after a bounded recovery window. See [call recovery behavior and checks](docs/CONSULTATION_RECOVERY.md). See [call verification and device limits](docs/VIDEO_CONSULTATION_CHECK.md) and [private phone-testing preparation](docs/PRIVATE_PHONE_TESTING.md). `npm run phone:check` checks local readiness without publishing anything. No public phone link or TURN relay is active.
 
 ### Response messages
 

@@ -1,3 +1,4 @@
+import { ResponseSyncStatus } from '../components/ResponseSyncStatus';
 import { IncidentMessages } from '../components/IncidentMessages';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
@@ -22,7 +23,15 @@ import { getLocation, type LocationPoint } from '../lib/location';
 const terminal = (i: Incident) => ['COMPLETED', 'CANCELLED'].includes(i.status);
 export function ImmediateSos() {
   const { user, setUser } = useSession();
-  const { incidents, error: syncError, live, refresh } = useCare();
+  const {
+    incidents,
+    error: syncError,
+    live,
+    refresh,
+    refreshing,
+    lastSyncedAt,
+    storageWarning,
+  } = useCare();
   const [location, setLocation] = useState<LocationPoint | null>(null);
   const [description, setDescription] = useState('');
   const [busy, setBusy] = useState('');
@@ -215,6 +224,13 @@ export function ImmediateSos() {
                     : 'SERVER RECEIPT CONFIRMED'}
                 </span>
                 <h2>{StatusLabels[tracked.status]}</h2>
+                <ResponseSyncStatus
+                  at={lastSyncedAt}
+                  refreshing={refreshing}
+                  error={syncError}
+                  warning={storageWarning}
+                  refresh={refresh}
+                />
                 <p>
                   {tracked.status === 'REQUESTED'
                     ? 'Your SOS is stored with the response team. A crew has not been assigned yet.'
