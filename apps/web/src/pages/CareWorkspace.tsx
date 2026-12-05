@@ -1,3 +1,4 @@
+import { IncidentMessages } from '../components/IncidentMessages';
 import { AssignmentReadiness } from '../components/AssignmentReadiness';
 import { VoiceSos } from '../components/VoiceSos';
 import { ResponseAttention } from '../components/ResponseAttention';
@@ -468,6 +469,11 @@ export function CareWorkspace({ section = 'overview' }: { section?: string }) {
                   detail.ambulance && (
                     <ConsultationPanel key={detail.id} incidentId={detail.id} />
                   )}
+                <IncidentMessages
+                  key={`${detail.id}:${user.id}`}
+                  incidentId={detail.id}
+                  closed={terminal(detail.status)}
+                />
                 <div className="response-timeline">
                   <h3>Response timeline</h3>
                   <ol>

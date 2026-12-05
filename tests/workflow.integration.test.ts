@@ -421,6 +421,135 @@ describe.skipIf(process.env.RUN_DB_TESTS !== '1')(
         ).status,
       ).toBe(403);
     });
+    it('keeps request messages scoped, persistent and idempotent across assignment and closure', async () => {
+      const id = await create();
+      const path = `/incidents/${id}/messages`;
+      const get = (who: string) => agents[who].get(path);
+      const input = {
+        clientKey: randomUUID(),
+        body: 'Use the east entrance. QA message only.',
+      };
+      expect((await request(app).get(path)).status).toBe(401);
+      expect((await get('other')).status).toBe(404);
+      expect((await get('crew')).status).toBe(404);
+      expect((await get('hospital')).status).toBe(404);
+      expect((await post('other', path, input)).status).toBe(404);
+      expect(
+        (await post('citizen', path, { ...input, senderRole: 'COMMAND' }))
+          .status,
+      ).toBe(400);
+      expect(
+        (await post('citizen', path, { ...input, body: ' ' })).status,
+      ).toBe(400);
+      expect(
+        (await post('citizen', path, { ...input, body: 'x'.repeat(1001) }))
+          .status,
+      ).toBe(400);
+      const [first, retry] = await Promise.all([
+        post('citizen', path, input),
+        post('citizen', path, input),
+      ]);
+      expect(first.status).toBe(201);
+      expect(retry.status).toBe(201);
+      expect(first.body.id).toBe(retry.body.id);
+      expect(first.body.senderRole).toBe('CITIZEN');
+      expect(first.body.senderId).toBeUndefined();
+      expect(first.body.clientKey).toBeUndefined();
+      expect(
+        (await post('citizen', path, { ...input, body: 'Changed text' }))
+          .status,
+      ).toBe(409);
+      expect((await get('command')).body.messages).toHaveLength(1);
+      expect((await post('command', `/incidents/${id}/assign`)).status).toBe(
+        200,
+      );
+      expect((await get('crew')).body.messages[0].body).toBe(input.body);
+      expect((await get('hospital')).body.messages[0].id).toBe(first.body.id);
+      const reply = await post('crew', path, {
+        clientKey: randomUUID(),
+        body: 'East entrance received. QA reply.',
+      });
+      expect(reply.status).toBe(201);
+      expect(reply.body.senderRole).toBe('AMBULANCE');
+      expect(
+        (await get('citizen')).body.messages.map((m: { id: string }) => m.id),
+      ).toContain(reply.body.id);
+      expect((await get('other')).status).toBe(404);
+      await finish(id);
+      expect(
+        (
+          await post('citizen', path, {
+            clientKey: randomUUID(),
+            body: 'Late message',
+          })
+        ).status,
+      ).toBe(409);
+      expect((await post('citizen', path, input)).body.id).toBe(first.body.id);
+      expect((await get('hospital')).body.messages).toHaveLength(2);
+      expect(
+        (await post('hospital', `/hospital/patients/${id}/discharge`)).status,
+      ).toBe(200);
+    });
+    it('paginates older messages without leaking other requests and limits repeated sends', async () => {
+      const id = await create(),
+        other = await create();
+      const created = await db.incidentMessage.createMany({
+        data: Array.from({ length: 51 }, (_, i) => ({
+          incidentId: id,
+          senderId: users.command.id,
+          senderName: 'QA command',
+          senderRole: 'COMMAND' as const,
+          clientKey: randomUUID(),
+          body: `QA message ${i}`,
+          createdAt: new Date(Date.now() - 120000 + i),
+        })),
+      });
+      expect(created.count).toBe(51);
+      const path = `/incidents/${id}/messages`;
+      const page = await agents.citizen.get(path);
+      expect(page.body.messages).toHaveLength(50);
+      expect(page.body.nextBefore).toBeTruthy();
+      const older = await agents.citizen.get(
+        `${path}?before=${page.body.nextBefore}`,
+      );
+      expect(older.body.messages).toHaveLength(1);
+      expect(older.body.nextBefore).toBeNull();
+      expect(older.body.messages[0].body).toBe('QA message 0');
+      expect(
+        (
+          await agents.citizen.get(
+            `/incidents/${other}/messages?before=${page.body.nextBefore}`,
+          )
+        ).status,
+      ).toBe(400);
+      const recent = Array.from({ length: 20 }, () => ({
+        incidentId: id,
+        senderId: users.citizen.id,
+        senderName: 'QA citizen',
+        senderRole: 'CITIZEN' as const,
+        clientKey: randomUUID(),
+        body: 'QA rate-limit fixture',
+      }));
+      await db.incidentMessage.createMany({ data: recent });
+      expect(
+        (
+          await post('citizen', path, {
+            clientKey: randomUUID(),
+            body: 'One more',
+          })
+        ).status,
+      ).toBe(429);
+      expect(
+        (
+          await post('citizen', path, {
+            clientKey: recent[0].clientKey,
+            body: recent[0].body,
+          })
+        ).status,
+      ).toBe(201);
+      for (const incidentId of [id, other])
+        await advance(incidentId, 'CANCELLED', 'citizen');
+    });
     it('makes an explicitly registered vehicle live even when the account previously had a sample vehicle', async () => {
       await db.ambulance.update({
         where: { id: ambulanceId },
