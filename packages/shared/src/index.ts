@@ -49,6 +49,7 @@ export const PublicUserSchema = z.object({
   email: z.string().email(),
   role: RoleSchema,
   emailVerified: z.boolean(),
+  isAnonymous: z.boolean().default(false),
 });
 export type PublicUser = z.infer<typeof PublicUserSchema>;
 export const PortalSchema = z.object({
@@ -309,4 +310,16 @@ export const HandoverCodeSchema = z.object({
 export const HandoverIssuedSchema = z.object({
   code: z.string(),
   expiresAt: z.string().datetime(),
+});
+
+export const SosAssistInputSchema = z.object({
+  transcript: z.string().trim().min(5).max(2000),
+  hasLocation: z.boolean(),
+});
+export const SosAssistResultSchema = z.object({
+  description: z.string().min(5).max(500),
+  locationHint: z.string().nullable(),
+  question: z.string(),
+  model: z.string(),
+  source: z.literal('LOCAL_MODEL'),
 });

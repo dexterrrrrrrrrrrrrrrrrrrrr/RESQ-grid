@@ -350,7 +350,7 @@ export function createLiveRouter(
       );
     const a = await db.ambulance.upsert({
       where: { crewId: user(res).id },
-      update: parsed.data,
+      update: { ...parsed.data, synthetic: false },
       create: {
         ...parsed.data,
         crewId: user(res).id,
