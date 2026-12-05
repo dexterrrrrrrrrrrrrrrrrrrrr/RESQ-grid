@@ -1,0 +1,9 @@
+# Free crew–hospital consultations checkpoint
+
+Implemented browser-native WebRTC with authenticated Socket.IO signaling. Only the incident's assigned ambulance role and receiving hospital role can open or join its consultation. One participant per role is enforced. All signals revalidate sender/receiver database sessions and assignment; arbitrary room injection is rejected. Calls expire, end persistently and retain audit entries. SDP/ICE are relayed transiently, not stored or logged. Media is not recorded.
+
+The UI has local/remote video, microphone and camera controls, microphone-only joining, leave/end controls, actual peer connection status, measured uplink statistics, bitrate reduction and automatic audio prioritization on a poor connection. Device tracks and peer/socket resources close on navigation and unmount. Direct/STUN operation uses the public STUN server documented by WebRTC.org. Optional self-hosted coturn support uses expiring HMAC credentials; no paid video platform or subscription is required. scripts/turn-config.mjs generates private configuration only when a reachable host address is supplied; it does not expose ports automatically.
+
+Production build and lint passed. PostgreSQL/Socket.IO integration checks exercise separate authenticated crew/hospital sessions, reject unrelated citizens and signals, relay a real signaling message and persist call termination. The signaling fixture contains test SDP text; it is not represented as a media call.
+
+Physical two-device audio/video and restrictive-network TURN traversal remain unverified. No reachable TURN host was supplied. Camera/microphone permissions and a working network path are required. A browser implementation cannot guarantee video on every mobile/corporate network without relay infrastructure. Do not report these physical checks as passed until observed.
