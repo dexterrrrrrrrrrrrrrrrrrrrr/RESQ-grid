@@ -9,6 +9,12 @@ import {
   type Recognition,
 } from '../lib/speech';
 import { Button } from './ui/button';
+type Availability = {
+  available: boolean;
+  model: string | null;
+  message: string;
+  requiresCloudConsent?: boolean;
+};
 type Draft = z.infer<typeof SosAssistResultSchema>;
 export function VoiceSos({
   hasLocation,
@@ -21,26 +27,20 @@ export function VoiceSos({
 }) {
   const [transcript, setTranscript] = useState(''),
     [interim, setInterim] = useState('');
+  const [cloudConsent, setCloudConsent] = useState(false);
   const [consent, setConsent] = useState(false),
     [readAloud, setReadAloud] = useState(false),
     [listening, setListening] = useState(false),
     [busy, setBusy] = useState(false);
   const [message, setMessage] = useState(''),
     [draft, setDraft] = useState<Draft | null>(null);
-  const [availability, setAvailability] = useState<{
-    available: boolean;
-    model: string | null;
-    message: string;
-  } | null>(null);
+  const [availability, setAvailability] = useState<Availability | null>(null);
   const recognition = useRef<Recognition | null>(null),
     timer = useRef<ReturnType<typeof setTimeout> | null>(null),
     request = useRef<AbortController | null>(null);
   useEffect(() => {
     const controller = new AbortController();
-    void api<{ available: boolean; model: string | null; message: string }>(
-      '/sos/assist/status',
-      { signal: controller.signal },
-    )
+    void api<Availability>('/sos/assist/status', { signal: controller.signal })
       .then(setAvailability)
       .catch(() => {
         if (!controller.signal.aborted)
@@ -146,7 +146,7 @@ export function VoiceSos({
       const result = SosAssistResultSchema.parse(
         await api('/sos/assist', {
           method: 'POST',
-          body: JSON.stringify({ transcript, hasLocation }),
+          body: JSON.stringify({ transcript, hasLocation, cloudConsent }),
           signal: controller.signal,
         }),
       );
@@ -177,8 +177,8 @@ export function VoiceSos({
       </p>
       <p className="input-note">
         Your browser’s speech provider may process microphone audio. The app
-        does not store recordings. AI drafting sends only this text to the local
-        model on this Mac.
+        does not store recordings. AI drafting sends the text below to the
+        configured model only when you select Prepare with AI.
       </p>
       <label className="checkbox-field">
         <input
@@ -243,7 +243,7 @@ export function VoiceSos({
         />
       </label>
       <p className="input-note">
-        {availability?.message ?? 'Checking local AI…'}
+        {availability?.message ?? 'Checking AI…'}
         {availability?.available && availability.model
           ? ` Model: ${availability.model}.`
           : ''}
@@ -262,13 +262,26 @@ export function VoiceSos({
               .then(setAvailability)
               .catch(() =>
                 setMessage(
-                  'Local AI is still unavailable. Use spoken text directly or type your SOS.',
+                  'AI is still unavailable. Use spoken text directly or type your SOS.',
                 ),
               );
           }}
         >
           Check AI again
         </Button>
+      )}
+      {availability?.requiresCloudConsent && (
+        <label className="checkbox-field">
+          <input
+            type="checkbox"
+            checked={cloudConsent}
+            onChange={(e) => setCloudConsent(e.target.checked)}
+            disabled={busy}
+          />
+          I agree to send this SOS text to NVIDIA for cloud AI processing. Audio
+          and device GPS fields are not attached. Any location details included
+          in this text will be sent.
+        </label>
       )}
       <div className="care-controls">
         <Button
@@ -277,7 +290,8 @@ export function VoiceSos({
             busy ||
             listening ||
             transcript.trim().length < 5 ||
-            !availability?.available
+            !availability?.available ||
+            (availability.requiresCloudConsent && !cloudConsent)
           }
           onClick={() => void assist()}
         >
