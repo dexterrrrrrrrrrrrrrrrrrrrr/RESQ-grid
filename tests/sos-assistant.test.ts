@@ -267,7 +267,10 @@ describe('Hosted NVIDIA SOS assistant', () => {
   function hosted() {
     vi.stubEnv('SOS_AI_PROVIDER', 'nvidia');
     vi.stubEnv('NVIDIA_API_KEY', 'fixture-private-key');
-    vi.stubEnv('NVIDIA_SOS_MODEL', 'nvidia/nemotron-3.5-bolt-e4b');
+    vi.stubEnv(
+      'NVIDIA_SOS_MODEL',
+      'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning',
+    );
   }
   it('requires explicit cloud consent before sending any text', async () => {
     hosted();
@@ -298,7 +301,9 @@ describe('Hosted NVIDIA SOS assistant', () => {
     });
     expect(response.status).toBe(200);
     expect(response.body.source).toBe('NVIDIA_MODEL');
-    expect(response.body.model).toBe('nvidia/nemotron-3.5-bolt-e4b');
+    expect(response.body.model).toBe(
+      'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning',
+    );
     const [url, options] = fetcher.mock.calls[0] as unknown as [
       string,
       RequestInit,
@@ -309,8 +314,11 @@ describe('Hosted NVIDIA SOS assistant', () => {
     });
     const payload = JSON.parse(options.body as string);
     expect(payload.messages[1].content).toBe(transcript);
+    expect(payload.model).toBe('nvidia/nemotron-3-nano-omni-30b-a3b-reasoning');
     expect(payload).not.toHaveProperty('latitude');
     expect(payload).not.toHaveProperty('keep_alive');
+    expect(payload).not.toHaveProperty('response_format');
+    expect(payload.reasoning_budget).toBe(128);
     expect(response.text).not.toContain('fixture-private-key');
   });
   it('reports availability only when the configured model is returned by NVIDIA', async () => {
@@ -319,7 +327,7 @@ describe('Hosted NVIDIA SOS assistant', () => {
       async () =>
         new Response(
           JSON.stringify({
-            data: [{ id: 'nvidia/nemotron-3.5-bolt-e4b' }],
+            data: [{ id: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning' }],
           }),
         ),
     );
