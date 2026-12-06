@@ -540,3 +540,61 @@ export const ReassignmentOptionsSchema = z.object({
     }),
   ),
 });
+
+export const CapacityReviewRequestSchema = z
+  .object({
+    clientKey: z.string().uuid(),
+    requirement: ClinicalRequirementSchema.shape.requirement,
+    reason: z.string().trim().min(10).max(1000),
+  })
+  .strict();
+export const CapacityReviewDecisionSchema = z
+  .object({
+    reviewId: z.string().uuid(),
+    version: z.number().int().positive(),
+    status: z.enum(['KEEP_RESERVATION', 'SEEK_ALTERNATIVE']),
+    opinion: z.string().trim().min(10).max(1000),
+    alternativeResourceId: z.string().uuid().nullable(),
+    coordinated: z.literal(true),
+  })
+  .strict()
+  .refine(
+    (v) =>
+      v.status === 'SEEK_ALTERNATIVE'
+        ? !!v.alternativeResourceId
+        : v.alternativeResourceId === null,
+    'Select a hospital only when seeking an alternative.',
+  );
+export const CapacityReviewRowSchema = z.object({
+  id: z.string(),
+  incidentId: z.string(),
+  requirement: z.string(),
+  reason: z.string(),
+  requesterName: z.string(),
+  createdAt: z.string().datetime(),
+  status: z.enum(['PENDING', 'KEEP_RESERVATION', 'SEEK_ALTERNATIVE']),
+  reviewerName: z.string().nullable(),
+  reviewedAt: z.string().datetime().nullable(),
+  opinion: z.string().nullable(),
+  alternativeName: z.string().nullable(),
+  version: z.number(),
+});
+export const CapacityReviewViewSchema = z.object({
+  canRequest: z.boolean(),
+  canReview: z.boolean(),
+  checkedAt: z.string().datetime(),
+  reviews: z.array(CapacityReviewRowSchema),
+  alternatives: z.array(
+    z.object({
+      resourceId: z.string(),
+      hospitalName: z.string(),
+      available: z.number(),
+      distanceKm: z.number(),
+      reportedAt: z.string().datetime(),
+    }),
+  ),
+});
+export const CapacityReviewQueueSchema = z.object({
+  reviews: z.array(CapacityReviewRowSchema),
+  limited: z.boolean(),
+});
