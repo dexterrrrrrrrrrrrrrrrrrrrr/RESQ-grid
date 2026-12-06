@@ -10,6 +10,10 @@
       "destination": "https://resq-grid-api-04wd.onrender.com/api/auth/:path*"
     },
     {
+      "source": "/api/socket.io",
+      "destination": "https://resq-grid-api-04wd.onrender.com/socket.io/"
+    },
+    {
       "source": "/api/:path*",
       "destination": "https://resq-grid-api-04wd.onrender.com/:path*"
     },

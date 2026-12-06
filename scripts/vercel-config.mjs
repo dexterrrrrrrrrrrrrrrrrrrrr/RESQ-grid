@@ -25,6 +25,8 @@ export function vercelConfig(backend) {
     outputDirectory: 'apps/web/dist',
     rewrites: [
       { source: '/api/auth/:path*', destination: `${origin}/api/auth/:path*` },
+      // Vercel rejects the trailing-slash source; Engine.IO requires it upstream.
+      { source: '/api/socket.io', destination: `${origin}/socket.io/` },
       { source: '/api/:path*', destination: `${origin}/:path*` },
       { source: '/((?!api(?:/|$)).*)', destination: '/index.html' },
     ],
