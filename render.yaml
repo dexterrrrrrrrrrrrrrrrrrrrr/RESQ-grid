@@ -12,6 +12,11 @@ services:
     envVars:
       - key: PYTHON_VERSION
         value: 3.12.8
+      - key: PUBLIC_INTELLIGENCE_URL
+        fromService:
+          type: web
+          name: resq-grid-intelligence
+          envVarKey: RENDER_EXTERNAL_URL
       - key: INTELLIGENCE_TOKEN
         generateValue: true
   - type: web
@@ -31,9 +36,12 @@ services:
       - key: API_BIND_HOST
         value: 0.0.0.0
       - key: WEB_ORIGIN
-        sync: false
+        value: https://resq-grid-anurag.vercel.app
       - key: INTELLIGENCE_URL
-        sync: false
+        fromService:
+          type: web
+          name: resq-grid-intelligence
+          envVarKey: PUBLIC_INTELLIGENCE_URL
       - key: BETTER_AUTH_SECRET
         generateValue: true
       - key: INTELLIGENCE_TOKEN
