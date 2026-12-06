@@ -1,3 +1,5 @@
+import { createCoordinationRouter } from './coordination.js';
+import { createVitalsRouter } from './vitals.js';
 import { createTrackingRouter } from './tracking.js';
 import { createReportsRouter } from './reports.js';
 import { createMessagesRouter } from './messages.js';
@@ -297,6 +299,10 @@ export function createEmergencyRouter(
     }
     next();
   });
+  router.use(
+    createCoordinationRouter(db, publish, includeSynthetic, publishNetwork),
+  );
+  router.use(createVitalsRouter(db, publish));
   router.use(createTrackingRouter(db));
   router.use(createSosAssistantRouter());
   router.use(createReportsRouter(db));

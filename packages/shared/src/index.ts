@@ -458,3 +458,85 @@ export const SharedTrackingSchema = z.object({
     z.object({ status: EmergencyStatusSchema, at: z.string().datetime() }),
   ),
 });
+
+export const VitalValuesSchema = z
+  .object({
+    spo2: z.number().finite().min(0).max(100).optional(),
+    heartRate: z.number().finite().min(0).max(350).optional(),
+    respiratoryRate: z.number().finite().min(0).max(150).optional(),
+    temperature: z.number().finite().min(10).max(50).optional(),
+  })
+  .strict()
+  .refine(
+    (v) => Object.values(v).some((x) => x !== undefined),
+    'Enter at least one measured vital.',
+  );
+export const VitalInputSchema = z
+  .object({
+    clientKey: z.string().uuid(),
+    measuredAt: z.string().datetime({ offset: true }),
+    values: VitalValuesSchema,
+  })
+  .strict();
+export const VitalReadingSchema = z.object({
+  id: z.string(),
+  measuredAt: z.string().datetime(),
+  createdAt: z.string().datetime(),
+  source: z.literal('CREW_MANUAL'),
+  recordedBy: z.string(),
+  values: VitalValuesSchema,
+  fhirSyncedAt: z.string().datetime().nullable(),
+});
+export const VitalsViewSchema = z.object({
+  readings: z.array(VitalReadingSchema),
+  fhirConfigured: z.boolean(),
+  canRecord: z.boolean(),
+});
+
+export const ReadinessInputSchema = z
+  .object({
+    version: z.number().int().nonnegative(),
+    bedReady: z.boolean(),
+    equipmentReady: z.boolean(),
+    doctorId: z.string().uuid().nullable(),
+    instructions: z.string().trim().max(1000),
+  })
+  .strict();
+export const HospitalReadinessSchema = ReadinessInputSchema.extend({
+  canEdit: z.boolean(),
+  hospitalConfirmed: z.boolean(),
+  ready: z.boolean(),
+  doctorName: z.string().nullable(),
+  updatedAt: z.string().datetime().nullable(),
+  updatedBy: z.string().nullable(),
+  doctors: z.array(
+    z.object({ id: z.string(), name: z.string(), specialty: z.string() }),
+  ),
+});
+export const EscalationFeedSchema = z.object({
+  checkedAt: z.string().datetime(),
+  limited: z.boolean(),
+  alerts: z.array(
+    z.object({
+      incidentId: z.string(),
+      priority: z.number(),
+      kind: z.enum(['DISPATCH_WAIT', 'CREW_WAIT', 'HOSPITAL_WAIT', 'CREW_GPS']),
+      occurrence: z.string(),
+      reason: z.string(),
+      since: z.string().datetime(),
+      acknowledgedAt: z.string().datetime().nullable(),
+      acknowledgedBy: z.string().nullable(),
+    }),
+  ),
+});
+export const ReassignmentOptionsSchema = z.object({
+  assignmentId: z.string().uuid(),
+  candidates: z.array(
+    z.object({
+      id: z.string().uuid(),
+      label: z.string(),
+      crewName: z.string(),
+      distanceKm: z.number().nonnegative(),
+    }),
+  ),
+});

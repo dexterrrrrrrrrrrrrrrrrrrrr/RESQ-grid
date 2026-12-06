@@ -1,3 +1,4 @@
+import { CommandEscalations } from './CommandEscalations';
 import { useEffect, useState } from 'react';
 import type { Incident, Role } from '@resq/shared';
 import { responseAlerts } from '../lib/response-review';
@@ -18,6 +19,10 @@ export function ResponseAttention({
     return () => clearInterval(timer);
   }, []);
   if (role === 'CITIZEN') return null;
+  if (role === 'COMMAND')
+    return (
+      <CommandEscalations onSelect={onSelect} disconnected={disconnected} />
+    );
   const alerts = responseAlerts(incidents, role, now);
   return (
     <section
