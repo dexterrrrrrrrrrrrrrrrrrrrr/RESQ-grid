@@ -1,3 +1,4 @@
+import { SharedTracking } from './components/TrustedTracking';
 import { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route, Link, useLocation } from 'react-router';
 import { CircleAlert } from 'lucide-react';
@@ -27,6 +28,8 @@ const NotFound = lazy(() =>
 function AppRoutes() {
   const { loading, error, refresh } = useSession();
   const location = useLocation();
+  if (location.pathname === '/track')
+    return <SharedTracking key={location.hash} />;
   if (location.pathname === '/sos') return <ImmediateSos />;
   if (location.pathname === '/') return <Landing />;
   if (location.pathname === '/status') return <FoundationStatus />;
