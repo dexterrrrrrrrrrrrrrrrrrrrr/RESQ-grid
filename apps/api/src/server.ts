@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { bootstrapOwner } from './bootstrap-owner.js';
 import { listenConfig } from './listen-config.js';
 import { createDatabase } from './database.js';
 import { HealthSchema, PortSchema } from '@resq/shared';
@@ -27,6 +28,16 @@ if (!config.success) {
 }
 const env = config.data;
 const prisma = createDatabase();
+try {
+  const ownerSetup = await bootstrapOwner(prisma);
+  delete process.env.BOOTSTRAP_OWNER_PASSWORD;
+  if (ownerSetup !== 'disabled')
+    console.log(`Command owner setup: ${ownerSetup}.`);
+} catch {
+  console.error('Private command owner setup failed. Check its configuration.');
+  await prisma.$disconnect();
+  process.exit(1);
+}
 const auth = createAuth(prisma, env.BETTER_AUTH_SECRET, env.WEB_ORIGIN);
 const updates = {
   publishNetwork: async () => {},
