@@ -1,0 +1,54 @@
+# Free-only deployment. Free PostgreSQL expires after 30 days; see docs/DEPLOYMENT.md.
+services:
+  - type: web
+    name: resq-grid-intelligence
+    runtime: python
+    region: singapore
+    plan: free
+    autoDeployTrigger: "off"
+    buildCommand: pip install -r services/intelligence/requirements.lock.txt
+    startCommand: uvicorn services.intelligence.app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: INTELLIGENCE_TOKEN
+        generateValue: true
+  - type: web
+    name: resq-grid-api
+    runtime: node
+    region: singapore
+    plan: free
+    autoDeployTrigger: "off"
+    buildCommand: npm ci --include=dev && npx prisma generate && npm run build -w @resq/shared && npm run build -w @resq/api
+    startCommand: npx prisma migrate deploy && node node_modules/tsx/dist/cli.mjs apps/api/src/server.ts
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: 22.22.2
+      - key: NODE_ENV
+        value: production
+      - key: API_BIND_HOST
+        value: 0.0.0.0
+      - key: WEB_ORIGIN
+        sync: false
+      - key: INTELLIGENCE_URL
+        sync: false
+      - key: BETTER_AUTH_SECRET
+        generateValue: true
+      - key: INTELLIGENCE_TOKEN
+        fromService:
+          type: web
+          name: resq-grid-intelligence
+          envVarKey: INTELLIGENCE_TOKEN
+      - key: DATABASE_URL
+        fromDatabase:
+          name: resq-grid-db
+          property: connectionString
+databases:
+  - name: resq-grid-db
+    region: singapore
+    plan: free
+    databaseName: resq_grid
+    user: resq_grid
+    ipAllowList: []
