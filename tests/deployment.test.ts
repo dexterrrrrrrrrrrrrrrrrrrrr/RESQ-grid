@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { realtimeConfig } from '../apps/web/src/lib/realtime-options';
 import { listenConfig } from '../apps/api/src/listen-config';
 // @ts-expect-error The deployment generator is a small native ESM script.
 import { vercelConfig } from '../scripts/vercel-config.mjs';
@@ -22,11 +23,18 @@ describe('hosted deployment boundaries', () => {
       source: '/api/auth/:path*',
       destination: 'https://resq-test.onrender.com/api/auth/:path*',
     });
-    expect(config.rewrites[1]).toEqual({
+    expect(config.rewrites[2]).toEqual({
       source: '/api/:path*',
       destination: 'https://resq-test.onrender.com/:path*',
     });
-    expect(config.rewrites[2].source).toContain('(?!api');
+    expect(config.rewrites[3].source).toContain('(?!api');
+    expect(config.rewrites[1]).toEqual({
+      source: '/api/socket.io',
+      destination: 'https://resq-test.onrender.com/socket.io/',
+    });
+    expect(realtimeConfig(true).path).toBe(config.rewrites[1].source);
+    expect(realtimeConfig(true).addTrailingSlash).toBe(false);
+    expect(realtimeConfig(false).addTrailingSlash).toBeUndefined();
     expect(config.headers[0].headers[0].value).toContain('no-store');
   });
   it('does not allow credentials, local HTTP, paths or lookalike hosts into the proxy', () => {

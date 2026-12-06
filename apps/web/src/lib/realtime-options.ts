@@ -1,9 +1,16 @@
 import type { ManagerOptions, SocketOptions } from 'socket.io-client';
-// Vercel's same-origin HTTP proxy carries authenticated polling; WebRTC media stays peer-to-peer.
-export const realtimeOptions: Partial<ManagerOptions & SocketOptions> = {
-  path: '/api/socket.io',
-  withCredentials: true,
-  ...(import.meta.env.VITE_REALTIME_TRANSPORT === 'polling'
-    ? { transports: ['polling'], upgrade: false }
-    : {}),
-};
+// Vercel's proxy uses a slash-free source and an explicit Engine.IO destination.
+export function realtimeConfig(
+  polling: boolean,
+): Partial<ManagerOptions & SocketOptions> {
+  return {
+    path: '/api/socket.io',
+    withCredentials: true,
+    ...(polling
+      ? { transports: ['polling'], upgrade: false, addTrailingSlash: false }
+      : {}),
+  };
+}
+export const realtimeOptions = realtimeConfig(
+  import.meta.env.VITE_REALTIME_TRANSPORT === 'polling',
+);
