@@ -102,7 +102,7 @@ const NVIDIA_ORIGIN = 'https://integrate.api.nvidia.com';
 function nvidiaConfig() {
   const key = process.env.NVIDIA_API_KEY?.trim();
   const model =
-    process.env.NVIDIA_SOS_MODEL ?? 'nvidia/nemotron-3-nano-30b-a3b';
+    process.env.NVIDIA_SOS_MODEL ?? 'nvidia/nemotron-3.5-bolt-e4b';
   if (!key || !/^nvidia\/[a-z0-9._-]*nemotron[a-z0-9._-]*$/i.test(model))
     throw new Error('NVIDIA SOS configuration missing');
   return { key, model };
