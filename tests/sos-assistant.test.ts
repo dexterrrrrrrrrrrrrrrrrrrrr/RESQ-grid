@@ -262,3 +262,133 @@ describe('Multilingual translation boundaries', () => {
     expect(response.body).not.toHaveProperty('english');
   });
 });
+
+describe('Hosted NVIDIA SOS assistant', () => {
+  function hosted() {
+    vi.stubEnv('SOS_AI_PROVIDER', 'nvidia');
+    vi.stubEnv('NVIDIA_API_KEY', 'fixture-private-key');
+    vi.stubEnv('NVIDIA_SOS_MODEL', 'nvidia/nemotron-3-nano-30b-a3b');
+  }
+  it('requires explicit cloud consent before sending any text', async () => {
+    hosted();
+    const fetcher = vi.fn();
+    vi.stubGlobal('fetch', fetcher);
+    const response = await request(app())
+      .post('/sos/assist')
+      .send({ transcript, hasLocation: false });
+    expect(response.status).toBe(400);
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+  it('authenticates server-side, validates grounded output and labels NVIDIA honestly', async () => {
+    hosted();
+    const fetcher = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            choices: [{ message: { content: JSON.stringify(evidence) } }],
+          }),
+        ),
+    );
+    vi.stubGlobal('fetch', fetcher);
+    const response = await request(app()).post('/sos/assist').send({
+      transcript,
+      hasLocation: false,
+      cloudConsent: true,
+      latitude: 12.9,
+    });
+    expect(response.status).toBe(200);
+    expect(response.body.source).toBe('NVIDIA_MODEL');
+    expect(response.body.model).toBe('nvidia/nemotron-3-nano-30b-a3b');
+    const [url, options] = fetcher.mock.calls[0] as unknown as [
+      string,
+      RequestInit,
+    ];
+    expect(url).toBe('https://integrate.api.nvidia.com/v1/chat/completions');
+    expect(options.headers).toMatchObject({
+      Authorization: 'Bearer fixture-private-key',
+    });
+    const payload = JSON.parse(options.body as string);
+    expect(payload.messages[1].content).toBe(transcript);
+    expect(payload).not.toHaveProperty('latitude');
+    expect(payload).not.toHaveProperty('keep_alive');
+    expect(response.text).not.toContain('fixture-private-key');
+  });
+  it('reports availability only when the configured model is returned by NVIDIA', async () => {
+    hosted();
+    const fetcher = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            data: [{ id: 'nvidia/nemotron-3-nano-30b-a3b' }],
+          }),
+        ),
+    );
+    vi.stubGlobal('fetch', fetcher);
+    const response = await request(app()).get('/sos/assist/status');
+    expect(response.body).toMatchObject({
+      available: true,
+      provider: 'nvidia',
+      requiresCloudConsent: true,
+    });
+    expect(response.headers['cache-control']).toBe('private, no-store');
+    expect(response.text).not.toContain('fixture-private-key');
+  });
+  it('fails closed without a key or with a missing model', async () => {
+    hosted();
+    vi.stubEnv('NVIDIA_API_KEY', '');
+    const fetcher = vi.fn();
+    vi.stubGlobal('fetch', fetcher);
+    expect(
+      (await request(app()).get('/sos/assist/status')).body.available,
+    ).toBe(false);
+    expect(fetcher).not.toHaveBeenCalled();
+    vi.stubEnv('NVIDIA_API_KEY', 'fixture-private-key');
+    fetcher.mockResolvedValue(new Response(JSON.stringify({ data: [] })));
+    expect(
+      (await request(app()).get('/sos/assist/status')).body.available,
+    ).toBe(false);
+  });
+  it.each([401, 429, 503])(
+    'keeps manual SOS available and hides provider errors (%s)',
+    async (status) => {
+      hosted();
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => new Response('private provider details', { status })),
+      );
+      const response = await request(app())
+        .post('/sos/assist')
+        .send({ transcript, hasLocation: true, cloudConsent: true });
+      expect(response.status).toBe(503);
+      expect(response.text).not.toContain('private provider details');
+      expect(response.body.message).toContain('manually');
+    },
+  );
+  it('rejects invented medical details from the hosted model', async () => {
+    hosted();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              choices: [
+                {
+                  message: {
+                    content: JSON.stringify({
+                      ...evidence,
+                      facts: ['Patient is unconscious'],
+                    }),
+                  },
+                },
+              ],
+            }),
+          ),
+      ),
+    );
+    const response = await request(app())
+      .post('/sos/assist')
+      .send({ transcript, hasLocation: false, cloudConsent: true });
+    expect(response.status).toBe(503);
+  });
+});
