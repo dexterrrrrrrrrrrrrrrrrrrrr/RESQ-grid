@@ -427,15 +427,28 @@ export const ReportListSchema = z.array(
 );
 
 export const TrackingLinkInputSchema = z.object({
+  shareLocation: z.boolean().default(false),
   hours: z.union([z.literal(1), z.literal(6), z.literal(24)]).default(1),
 });
 export const TrackingLinkSchema = z.object({
+  shareLocation: z.boolean().default(false),
   id: z.string().uuid(),
   expiresAt: z.string().datetime(),
   createdAt: z.string().datetime(),
   revokedAt: z.string().datetime().nullable(),
 });
+const SharedLocationSchema = z.object({
+  latitude: z.number().min(-90).max(90),
+  longitude: z.number().min(-180).max(180),
+});
 export const SharedTrackingSchema = z.object({
+  location: SharedLocationSchema.nullable().default(null),
+  ambulanceLocation: SharedLocationSchema.extend({
+    updatedAt: z.string().datetime(),
+    accuracy: z.number().nullable(),
+  })
+    .nullable()
+    .default(null),
   status: EmergencyStatusSchema,
   updatedAt: z.string().datetime(),
   checkedAt: z.string().datetime(),
