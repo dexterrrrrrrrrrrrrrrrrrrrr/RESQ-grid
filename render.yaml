@@ -12,11 +12,6 @@ services:
     envVars:
       - key: PYTHON_VERSION
         value: 3.12.8
-      - key: PUBLIC_INTELLIGENCE_URL
-        fromService:
-          type: web
-          name: resq-grid-intelligence
-          envVarKey: RENDER_EXTERNAL_URL
       - key: INTELLIGENCE_TOKEN
         generateValue: true
   - type: web
@@ -41,7 +36,7 @@ services:
         fromService:
           type: web
           name: resq-grid-intelligence
-          envVarKey: PUBLIC_INTELLIGENCE_URL
+          envVarKey: RENDER_EXTERNAL_URL
       - key: BETTER_AUTH_SECRET
         generateValue: true
       - key: INTELLIGENCE_TOKEN
