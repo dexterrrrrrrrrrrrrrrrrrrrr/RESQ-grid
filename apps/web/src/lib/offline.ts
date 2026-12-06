@@ -27,6 +27,7 @@ interface Setting {
 }
 interface Snapshot {
   id: string;
+  role: PublicUser['role'];
   incidents: Incident[];
   network: Network;
   savedAt: number;
@@ -92,24 +93,37 @@ export async function saveSnapshot(
   incidents: Incident[],
   network: Network,
 ) {
-  if (await offlineEnabled(user.id)) {
-    await offlineDb.settings.put({
-      id: user.id,
-      profile: user,
-      expires: Date.now() + 86400000,
-    });
-    await offlineDb.snapshots.put({
-      id: user.id,
-      incidents,
-      network,
-      savedAt: Date.now(),
-    });
-  }
+  await offlineDb.transaction(
+    'rw',
+    [offlineDb.settings, offlineDb.snapshots, offlineDb.outbox],
+    async () => {
+      const setting = await offlineDb.settings.get(user.id);
+      if (!setting) return;
+      if (setting.expires <= Date.now() || setting.profile.role !== user.role) {
+        await clearOffline(user.id);
+        return;
+      }
+      await offlineDb.settings.put({
+        id: user.id,
+        profile: user,
+        expires: Date.now() + 86400000,
+      });
+      await offlineDb.snapshots.put({
+        id: user.id,
+        role: user.role,
+        incidents,
+        network,
+        savedAt: Date.now(),
+      });
+    },
+  );
 }
-export async function readSnapshot(id: string) {
+export async function readSnapshot(id: string, role: PublicUser['role']) {
   if (!(await offlineEnabled(id))) return null;
   const data = await offlineDb.snapshots.get(id);
-  if (!data || Date.now() - data.savedAt > 86400000) return null;
+  // Legacy snapshots without a recorded role require a fresh authenticated sync.
+  if (!data || data.role !== role || Date.now() - data.savedAt > 86400000)
+    return null;
   return {
     ...data,
     incidents: IncidentListSchema.parse(data.incidents),
@@ -139,29 +153,42 @@ export async function queueOperation(
       .parse(body);
     id = input.mutationKey;
   } else throw new Error('This action requires a live connection.');
-  const existing = await offlineDb.outbox.get(id);
-  if (existing) {
-    if (
-      existing.ownerId !== ownerId ||
-      existing.path !== path ||
-      JSON.stringify(existing.body) !== JSON.stringify(body)
-    )
-      throw new Error('This operation reference is already in use.');
-    return;
-  }
-  if ((await offlineDb.outbox.where('ownerId').equals(ownerId).count()) >= 100)
-    throw new Error(
-      'Your offline queue is full. Reconnect and review saved updates.',
-    );
-  await offlineDb.outbox.put({
-    id,
-    ownerId,
-    path,
-    body,
-    createdAt: Date.now(),
-    state: 'pending',
-    message: '',
-  });
+  await offlineDb.transaction(
+    'rw',
+    [offlineDb.settings, offlineDb.outbox],
+    async () => {
+      const setting = await offlineDb.settings.get(ownerId);
+      if (!setting || setting.expires <= Date.now())
+        throw new Error(
+          'Enable offline storage before saving unsent requests on this device.',
+        );
+      const existing = await offlineDb.outbox.get(id);
+      if (existing) {
+        if (
+          existing.ownerId !== ownerId ||
+          existing.path !== path ||
+          JSON.stringify(existing.body) !== JSON.stringify(body)
+        )
+          throw new Error('This operation reference is already in use.');
+        return;
+      }
+      if (
+        (await offlineDb.outbox.where('ownerId').equals(ownerId).count()) >= 100
+      )
+        throw new Error(
+          'Your offline queue is full. Reconnect and review saved updates.',
+        );
+      await offlineDb.outbox.put({
+        id,
+        ownerId,
+        path,
+        body,
+        createdAt: Date.now(),
+        state: 'pending',
+        message: '',
+      });
+    },
+  );
   announce();
 }
 export async function submitDurable(
