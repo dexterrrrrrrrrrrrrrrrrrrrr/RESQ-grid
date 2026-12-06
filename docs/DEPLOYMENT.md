@@ -1,11 +1,21 @@
 # Vercel + Render deployment
 
-Prepared configuration is not proof of a live deployment. Confirm the Render account and Vercel team both belong to the requested owner before creating resources. Use the free plans explicitly; do not enable paid upgrades.
+## Live deployment — 6 December 2026
+
+Website: https://resq-grid-anurag.vercel.app
+
+API: https://resq-grid-api-04wd.onrender.com
+
+Intelligence: https://resq-grid-intelligence-04wd.onrender.com
+
+Both hosting accounts were confirmed against the owner-requested account before creation. Vercel uses Hobby; Render uses two free web services and one free PostgreSQL database in Singapore. No paid upgrade was enabled. Database external access is denied; the API uses Render's private database connection. Secrets were generated and retained by Render.
+
+The cloud database is new. Local accounts, passwords and patient data were not uploaded. Command Center owner provisioning and hosted role workflows remain pending; local staff credentials cannot be assumed to work online.
 
 ## Deployment order
 
 1. Create a Vercel project named RESQ Grid in the owner's Hobby team, linked to this GitHub repository with the repository root as its root directory. Reserve its production HTTPS domain without deploying the incomplete configuration. Use Node 22.22.2 or a compatible supported version. Add `VITE_REALTIME_TRANSPORT=polling` as a production build variable.
-2. Validate and apply the repository's `render.yaml` in the correct Render workspace. It defines two free web services and a free PostgreSQL database. If the workspace already has a free database, stop instead of creating a paid replacement. Set `WEB_ORIGIN` to the exact production Vercel origin (no trailing slash); set `INTELLIGENCE_URL` to the actual intelligence-service HTTPS origin. Update the latter once Render assigns the service URL. Generated tokens and database credentials stay in Render, not this repository.
+2. Validate and apply the repository's `render.yaml` in the correct Render workspace. It defines two free web services and a free PostgreSQL database. If the workspace already has a free database, stop instead of creating a paid replacement. Set `WEB_ORIGIN` to the exact production Vercel origin (no trailing slash); `INTELLIGENCE_URL` references the intelligence service’s `RENDER_EXTERNAL_URL` through the Blueprint. Generated tokens and database credentials stay in Render, not this repository.
 3. Render builds the API client and applies the checked migrations before starting. No local database, account, patient record or `.env` file is uploaded. A new cloud database starts empty. Free web services do not support pre-deploy jobs, so the single API instance runs migrations at startup.
 4. Run `node scripts/vercel-config.mjs https://ACTUAL-API-HOST.onrender.com` with the assigned API origin. This creates `vercel.json`, preserving `/api/auth/*`, stripping `/api` for other API routes, and routing page navigation to the SPA. Commit and push the reviewed deployment configuration before deploying Vercel. Public frontend variables must never contain secrets.
 5. Verify through the Vercel URL: sign-in and sign-out cookies; role restrictions; actual PostgreSQL persistence; two simultaneous browser sessions receiving updates; clinician-coordinated reservation workflow; Socket.IO polling and WebRTC signaling; `/api/ready` showing database and intelligence checks. `/health` is liveness only. Test physical GPS and media separately before claiming them verified.
@@ -22,4 +32,13 @@ The frontend uses same-origin `/api` rewrites, keeping session cookies on the Ve
 
 ## Current verification
 
-Three deployment regression tests, all workspace type checks, targeted lint and the production build passed. The Blueprint passed Render’s current public JSON schema; live Render validation is still pending (Render CLI is not installed). No services or database were created. Vercel access matches the requested owner; the Render connector currently belongs to another account. Chrome shows the owner’s Render workspace, but native click controls fail and its browser connector is unavailable. Platform creation, hosted session/polling verification and live workflow checks remain pending until that access is resolved. Configuration alone must not be described as deployed.
+Three deployment regression tests, all workspace type checks, targeted lint and the production build passed. Render validated and applied the Blueprint; both services reached live status. Vercel production deployment `dpl_2D3Ty4EEnwMpwz7UCcZ1Sexc8jKe` reached READY from commit `6ddecd8d4e083acd8e1d9c826a13070f2e0fb6ea`. Render deployed service configuration from commit `9386505c04ef294838819a8913c1c24c6e0c57a2`.
+
+Actual public HTTPS checks returned:
+
+- `/`, `/login`, `/sos`: HTTP 200, frontend HTML served. This verifies serving/routing, not visual rendering.
+- `/api/ready`: HTTP 200 with `status: ready`, `database: true`, `intelligence: true`. This checks the hosted database and intelligence through the frontend proxy.
+- `/api/auth/get-session`: HTTP 200 with `null` for a signed-out request. This verifies auth routing, not a completed login.
+- Direct intelligence `/health`: HTTP 200.
+
+Hosted account creation, sign-in, role workflows, realtime delivery, persistence across restart, physical GPS, camera QR scanning and actual media have not been verified in this deployment. Successful readiness must not be presented as proof that every product feature works online. Local AI inference, external HAPI FHIR and a TURN relay are not provisioned.
