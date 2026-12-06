@@ -45,7 +45,7 @@ Hosted account creation, sign-in, role workflows, realtime delivery, persistence
 
 ## NVIDIA-hosted SOS drafting
 
-The API supports `SOS_AI_PROVIDER=nvidia`, `NVIDIA_SOS_MODEL=nvidia/nemotron-3-nano-30b-a3b` and a private `NVIDIA_API_KEY` supplied in Render's API-service environment. These dashboard-owned variables are deliberately omitted from the Blueprint, which preserves omitted existing service variables. Never put the key in a `VITE_` variable, commit it or paste it in chat. Keep `SOS_AI_PROVIDER=ollama` for local inference.
+The API supports `SOS_AI_PROVIDER=nvidia`, `NVIDIA_SOS_MODEL=nvidia/nemotron-3.5-bolt-e4b` and a private `NVIDIA_API_KEY` supplied in Render's API-service environment. These dashboard-owned variables are deliberately omitted from the Blueprint, which preserves omitted existing service variables. Never put the key in a `VITE_` variable, commit it or paste it in chat. Keep `SOS_AI_PROVIDER=ollama` for local inference.
 
 Only SOS drafting uses this hosted provider. Report explanation and Hindi/Kannada translation still use their existing local models. The UI requires explicit consent to send the editable SOS transcript to NVIDIA; raw audio and device-location fields are not included in this request. Location words typed/spoken into the transcript are included. Browser speech recognition has its own provider and permission. The model extracts exact user quotes, and the API rejects invented facts. Users review the draft and explicitly send the SOS; inference does not create an emergency, choose severity or dispatch a team.
 
