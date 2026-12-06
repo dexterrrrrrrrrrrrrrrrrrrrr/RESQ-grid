@@ -1,3 +1,4 @@
+import { CapacityReview } from '../components/CapacityReview';
 import { HospitalReadiness } from '../components/HospitalReadiness';
 import { PatientVitals } from '../components/PatientVitals';
 import {
@@ -488,6 +489,13 @@ export function CareWorkspace({ section = 'overview' }: { section?: string }) {
                   detail.hospital && (
                     <HospitalReadiness
                       key={`ready:${detail.id}:${user.id}`}
+                      incidentId={detail.id}
+                    />
+                  )}
+                {['AMBULANCE', 'HOSPITAL', 'COMMAND'].includes(user.role) &&
+                  detail.hospital && (
+                    <CapacityReview
+                      key={`capacity:${detail.id}:${user.id}`}
                       incidentId={detail.id}
                     />
                   )}
