@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { SosAssistResultSchema, type SosLanguage } from '@resq/shared';
 import type { z } from 'zod';
 import { Mic, Square } from 'lucide-react';
-import { api } from '../lib/api';
+import { api, NetworkError } from '../lib/api';
 import {
   recognitionConstructor,
   speechError,
@@ -155,7 +155,13 @@ export function VoiceSos({
       prompt(result.question);
     } catch (e) {
       if (!controller.signal.aborted)
-        setMessage(e instanceof Error ? e.message : 'Could not prepare draft.');
+        setMessage(
+          e instanceof NetworkError
+            ? 'Could not connect to the AI assistant. Your text is still here. Retry the draft, or use your text directly. Preparing a draft does not send an SOS.'
+            : e instanceof Error
+              ? e.message
+              : 'Could not prepare draft.',
+        );
       else
         setMessage(
           'The assistant took too long. You can still use the spoken text or type your SOS.',
